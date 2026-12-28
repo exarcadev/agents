@@ -1,0 +1,42 @@
+[package]
+name = "exarca-agents"
+description = "A team of AI agents, led by one, in one window"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[features]
+# Checks of the page in Apple's own web view, run inside the app (proof.rs).
+proof = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+hub-core = { path = "../crates/hub-core" }
+hub-bus = { path = "../crates/hub-bus" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+base64 = "0.22"
+# Voice input: microphone capture + on-device Whisper transcription.
+cpal = "0.18"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Turns off the View menu's automatic "Enter Full Screen" item (see look.rs).
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSNotification", "NSProcessInfo", "NSUserDefaults", "NSString"] }
+# The see-through window, and the app icon in another colour (see look.rs).
+objc2 = "0.6"
+# The question before quitting (see quit.rs).
+tao = { version = "0.38", default-features = false }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSAlert", "NSApplication", "NSButton", "NSColor", "NSEvent", "NSGraphicsContext", "NSControl", "NSGraphics", "NSImage", "NSImageCell", "NSImageView", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace"] }
+whisper-rs = { version = "0.16", features = ["metal"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+whisper-rs = "0.16"

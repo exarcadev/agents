@@ -1,0 +1,27 @@
+{
+  "groups": [
+    ["Get around", [
+      ["Team, Notes", ["cmd-1", "cmd-2"]],
+      ["Show or hide the sidebar", "cmd-s"],
+      ["Fill the screen, or go back", "ctrl-cmd-f"],
+      ["Zoom in, zoom out", ["cmd-plus", "cmd-minus"]],
+      ["Actual size", "cmd-0"],
+      ["Settings", "cmd-comma"]
+    ]],
+    ["Write and talk", [
+      ["Send the message", "return"],
+      ["New line in a message", "shift-return"],
+      ["Start or stop voice typing", "ctrl-m"],
+      ["Cancel voice typing or a rename", "esc"]
+    ]],
+    ["Notes and Usage", [
+      ["Search the notes", "slash"],
+      ["Let go of the picked note", "esc"],
+      ["Previous, next plan in Usage", ["left", "right"]]
+    ]]
+  ],
+  "leftOut": {
+    "cmd-equal": "The same as ⌘+, without Shift.",
+    "cmd-slash": "Opens this list. It's at the top of the list already."
+  }
+}

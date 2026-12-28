@@ -1,0 +1,1682 @@
+{
+ "name": "Exarca look",
+ "version": "1.9.0",
+ "icon_order": ["cyan", "ice-blue", "blue", "navy", "midnight", "purple", "sea-green", "green", "lime", "yellow", "orange", "coral", "red", "white"],
+ "style_names": {
+  "glass": "Glass",
+  "plastic": "Plastic",
+  "classic": "Dots"
+ },
+ "old_names": {
+  "amber": "yellow",
+  "violet": "purple",
+  "silver": "white",
+  "deep-blue": "blue",
+  "emerald": "green"
+ },
+ "icons": {
+  "cyan": {
+   "ball": ["#d2fbff", "#62dcf0", "#1f9dba"],
+   "tile": ["#8df0ff", "#12a9cc"]
+  },
+  "ice-blue": {
+   "ball": ["#d9ecff", "#8cc0f8", "#4a86dc"],
+   "tile": ["#cbe6ff", "#66a6ec"]
+  },
+  "blue": {
+   "ball": ["#bccdff", "#4f78f0", "#2745b8"],
+   "tile": ["#5b9bff", "#1743c4"]
+  },
+  "navy": {
+   "ball": ["#8ea6e4", "#25459a", "#0f2257"],
+   "tile": ["#3150a4", "#081339"]
+  },
+  "midnight": {
+   "ball": ["#5a75cf", "#0e1f5a", "#030819"],
+   "tile": ["#111d4d", "#01030c"]
+  },
+  "purple": {
+   "ball": ["#e4deff", "#ab9bf6", "#6f58d8"],
+   "tile": ["#9b6bff", "#491eae"]
+  },
+  "sea-green": {
+   "ball": ["#cdf6e8", "#6fd3b7", "#2c9c82"],
+   "tile": ["#a4f0dd", "#2ba58a"]
+  },
+  "green": {
+   "ball": ["#a9f2c6", "#3cc47c", "#16814a"],
+   "tile": ["#5fe6a0", "#0a9a5c"]
+  },
+  "lime": {
+   "ball": ["#f0fcb4", "#c0e84c", "#7fa51c"],
+   "tile": ["#d4ff5e", "#7ecb12"]
+  },
+  "yellow": {
+   "ball": ["#ffe0a0", "#f3bd5c", "#d98f2e"],
+   "tile": ["#ffe05c", "#f0b400"]
+  },
+  "orange": {
+   "ball": ["#ffdcb0", "#ff9a3a", "#d4600c"],
+   "tile": ["#ffb052", "#f26a0c"]
+  },
+  "coral": {
+   "ball": ["#ffd6c4", "#ff8a65", "#d9502c"],
+   "tile": ["#ffa587", "#e65a37"]
+  },
+  "red": {
+   "ball": ["#ffc2b8", "#ee4b43", "#a01a1e"],
+   "tile": ["#ff7363", "#c81f22"]
+  },
+  "white": {
+   "ball": ["#ffffff", "#dcdde1", "#a3a5ad"],
+   "tile": ["#ffffff", "#c4c8d0"]
+  }
+ },
+ "text": {
+  "main": "#f3f6f7",
+  "quiet": "#c3cbd0"
+ },
+ "fixed": {
+  "ready": "#7fd1a0",
+  "risky": "#f0a0a0",
+  "note": "Never follow the icon colour, and always come with their word."
+ },
+ "window_angle_deg": 165,
+ "surfaces": {
+  "note": "[colour, opacity] when solid, then at the clearest glass. Move colour and opacity in a straight line between them. The window goes from all colour to 2%, never 0: over a fully clear window macOS draws the window's shadow round every word. Start people at glass_start.",
+  "window_top": [
+   ["#3b3c3f", 1],
+   ["#38444a", 0.02]
+  ],
+  "window_bottom": [
+   ["#1d1d1f", 1],
+   ["#0c1216", 0.02]
+  ],
+  "panel": [
+   ["#161618", 1],
+   ["#080d10", 0.08]
+  ],
+  "control": [
+   ["#ffffff", 0.05],
+   ["#ffffff", 0.07]
+  ],
+  "selected": [
+   ["#ffffff", 0.09],
+   ["#ffffff", 0.12]
+  ],
+  "field": [
+   ["#ffffff", 0.05],
+   ["#070c0f", 0.08]
+  ],
+  "hairline": [
+   ["#ffffff", 0.09],
+   ["#ffffff", 0.12]
+  ],
+  "window_edge": [
+   ["#ffffff", 0.15],
+   ["#ffffff", 0.22]
+  ],
+  "panel_edge": [
+   ["#ffffff", 0.14],
+   ["#ffffff", 0.14]
+  ]
+ },
+ "window_bottom_stop": 0.7,
+ "glass_start": 0.3,
+ "halo": {
+  "note": "A soft shadow behind words, in the shade's own colour. None up to `from`, strongest at 100%. The quiet text also moves towards the main text by quiet_to_text.",
+  "from": 0.3,
+  "colour": {
+   "super-dark": "#000000",
+   "dark": "#0b0c0d",
+   "grey": "#1c1e21",
+   "light": "#ffffff"
+  },
+  "css": [
+   [1.5, 1],
+   [3, 1],
+   [7, 0.85]
+  ],
+  "rings": [
+   [1, 0.22],
+   [2, 0.1]
+  ],
+  "quiet_to_text": 0.7
+ },
+ "shades": {
+  "note": "The four backgrounds people can pick. Solid colours come from tones. clear = opacity of window top, window bottom and panel at 100% transparency. dark also moves in colour, see surfaces.",
+  "names": {
+   "super-dark": "Super dark",
+   "dark": "Dark",
+   "grey": "Grey",
+   "light": "Light"
+  },
+  "default": "dark",
+  "clear": {
+   "super-dark": [0.02, 0.02, 0.08],
+   "grey": [0.02, 0.02, 0.08],
+   "light": [0.02, 0.02, 0.08]
+  },
+  "grey_ready": "#a8e6c1",
+  "grey_risky": "#ffc6c6",
+  "old_names": {
+   "midnight-blue": "dark",
+   "charcoal": "dark",
+   "mid-grey": "light",
+   "super-light": "light"
+  }
+ },
+ "shows_through": {
+  "names": {
+   "desktop": "Desktop",
+   "image": "My image"
+  },
+  "default": "desktop",
+  "blur": true
+ },
+ "shortcuts_list": {
+  "width": 720,
+  "narrow_width": 376,
+  "padding": 24,
+  "column_gap": 40,
+  "head": 28,
+  "head_gap": 12,
+  "title": 16,
+  "close": 24,
+  "group_head": 32,
+  "group_gap": 14,
+  "row": 26,
+  "key": 20,
+  "key_corner": 5,
+  "key_padding": 6,
+  "key_gap": 3,
+  "key_set_gap": 10,
+  "key_text": 12,
+  "key_symbol": 12,
+  "key_line": 1.3,
+  "margin": 20,
+  "shadow_drop": 14,
+  "shadow_blur": 44,
+  "shadow_opacity": 0.38
+ },
+ "key_symbols": {
+  "note": "Drawn in a 16 by 16 square, lines only, round ends. The app's font doesn't have these signs.",
+  "⌃": "M4 10 8 6 12 10",
+  "⌥": "M2.75 4H6L10 12H13.25M9.5 4H13.25",
+  "⇧": "M8 2.75 13 8H10.5V12.75H5.5V8H3Z",
+  "⌘": "M6 6V4.25A1.75 1.75 0 1 0 4.25 6H11.75A1.75 1.75 0 1 0 10 4.25V11.75A1.75 1.75 0 1 0 11.75 10H4.25A1.75 1.75 0 1 0 6 11.75Z",
+  "←": "M13 8H3M7 4 3 8 7 12",
+  "→": "M3 8H13M9 4 13 8 9 12",
+  "↑": "M8 13V3M4 7 8 3 12 7",
+  "↓": "M8 3V13M4 9 8 13 12 9"
+ },
+ "appearance_panel": {
+  "width": 380,
+  "padding": 16,
+  "section_gap": 20,
+  "title": 16,
+  "icon_columns": 14,
+  "icon_cell": 24,
+  "icon_picture": 28,
+  "icon_row_gap": 4,
+  "choice_ring": 2,
+  "choice_ring_gap": 3,
+  "icon_ring_gap": 1,
+  "shade_height": 56,
+  "shade_gap": 8,
+  "through_height": 66,
+  "through_gap": 9,
+  "track": 4,
+  "knob": 18,
+  "switch_width": 34,
+  "switch_height": 20,
+  "switch_knob": 14,
+  "tile_label_left": 16,
+  "tile_label_bottom": 14
+ },
+ "tones": {
+  "super-dark": ["#1c1d20", "#0b0c0d", "#050506", "#f3f6f7", "#b4bac0", false],
+  "dark": ["#3b3c3f", "#1d1d1f", "#161618", "#f3f6f7", "#c3cbd0", false],
+  "midnight-blue": ["#26324f", "#0f1629", "#0a0f1d", "#eef2fb", "#b3bdd4", false],
+  "charcoal": ["#45474c", "#2a2c2f", "#212326", "#f3f6f7", "#c6ccd1", false],
+  "grey": ["#53575d", "#3c4045", "#2f3237", "#f5f7f8", "#d3d7db", false],
+  "mid-grey": ["#b4b7bc", "#9fa3a8", "#c4c7cb", "#121417", "#2f3339", true],
+  "light": ["#e4e6e9", "#cfd2d7", "#f6f7f8", "#1b1e22", "#4b515a", true],
+  "super-light": ["#f7f8f9", "#e6e8eb", "#ffffff", "#16181b", "#50565e", true]
+ },
+ "sizes": {
+  "bar": 48,
+  "ball": 15.8,
+  "button": 30,
+  "button_padding": 13,
+  "field": 34,
+  "icon_button": 30,
+  "icon_button_corner": 9,
+  "panel_corner": 12,
+  "card_corner": 10,
+  "row_corner": 8,
+  "gap": 10,
+  "panel_padding": 12,
+  "dot": 9,
+  "icon": 17,
+  "icon_line": 1.7,
+  "focus_ring": 2
+ },
+ "type": {
+  "body": 13.5,
+  "quiet": 12.5,
+  "title": 13.5,
+  "line_height": 1.45,
+  "weights": {
+   "body": 500,
+   "button": 600,
+   "strong": 650,
+   "title": 750
+  },
+  "title_width_percent": 118
+ },
+ "motion_ms": {
+  "rise": 500,
+  "set": 400,
+  "ring": 260,
+  "ring_step": 60,
+  "hover": 120,
+  "panel": 220,
+  "reduced_fade": 150,
+  "wait_before_rise": 150,
+  "stay_up_at_least": 600
+ },
+ "curves": {
+  "rise": [0.2, 0.8, 0.2, 1],
+  "set": [0.4, 0, 0.6, 1],
+  "panel": [0.2, 0.8, 0.2, 1]
+ },
+ "scene": {
+  "note": "In points, for a bar 48 high. Scale all of them together with the bar. The bar has no logo: left, above_line, ball_drop_at_rest and dots_rest_opacity only stay so older code still builds.",
+  "left": 68,
+  "above_line": 1,
+  "width": 67.4,
+  "height": 44.24,
+  "ball_drop_at_rest": 9.07,
+  "window_buttons_left": 14,
+  "title_left": 88,
+  "bar_end": 14,
+  "fullscreen_shift": -74,
+  "glow_opacity": 0.5,
+  "dots_rest_opacity": 0.6,
+  "line_width": 540,
+  "line_rest": 1,
+  "line_working": 2
+ },
+ "looks_note": "Worked out by look() on the four shades. Dots (saved as classic) uses the plastic rows. mark = lines, dots, focus. text = words in the colour. bubble_opacity goes with bubble.",
+ "looks": {
+  "super-dark": {
+   "glass": {
+    "cyan": {
+     "highlight": "#d2fbff",
+     "main": "#62dcf0",
+     "shade": "#1f9dba",
+     "mark": "#62dcf0",
+     "text": "#62dcf0",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#62dcf0",
+     "bubble": "#62dcf0",
+     "bubble_opacity": 0.18
+    },
+    "ice-blue": {
+     "highlight": "#d9ecff",
+     "main": "#8cc0f8",
+     "shade": "#4a86dc",
+     "mark": "#8cc0f8",
+     "text": "#8cc0f8",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#8cc0f8",
+     "bubble": "#8cc0f8",
+     "bubble_opacity": 0.18
+    },
+    "blue": {
+     "highlight": "#bccdff",
+     "main": "#4f78f0",
+     "shade": "#2745b8",
+     "mark": "#4f78f0",
+     "text": "#5a81f2",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#4f78f0",
+     "bubble": "#4f78f0",
+     "bubble_opacity": 0.18
+    },
+    "navy": {
+     "highlight": "#8ea6e4",
+     "main": "#25459a",
+     "shade": "#0f2257",
+     "mark": "#4a67b4",
+     "text": "#6984ca",
+     "on_main": "#ffffff",
+     "edge": "#4a67b4",
+     "glow": "#4a67b4",
+     "bubble": "#25459a",
+     "bubble_opacity": 0.78
+    },
+    "midnight": {
+     "highlight": "#5a75cf",
+     "main": "#0e1f5a",
+     "shade": "#030819",
+     "mark": "#4b64b8",
+     "text": "#6b83d4",
+     "on_main": "#ffffff",
+     "edge": "#4b64b8",
+     "glow": "#4b64b8",
+     "bubble": "#0e1f5a",
+     "bubble_opacity": 0.78
+    },
+    "purple": {
+     "highlight": "#e4deff",
+     "main": "#ab9bf6",
+     "shade": "#6f58d8",
+     "mark": "#ab9bf6",
+     "text": "#ab9bf6",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ab9bf6",
+     "bubble": "#ab9bf6",
+     "bubble_opacity": 0.18
+    },
+    "sea-green": {
+     "highlight": "#cdf6e8",
+     "main": "#6fd3b7",
+     "shade": "#2c9c82",
+     "mark": "#6fd3b7",
+     "text": "#6fd3b7",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#6fd3b7",
+     "bubble": "#6fd3b7",
+     "bubble_opacity": 0.18
+    },
+    "green": {
+     "highlight": "#a9f2c6",
+     "main": "#3cc47c",
+     "shade": "#16814a",
+     "mark": "#3cc47c",
+     "text": "#3cc47c",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#3cc47c",
+     "bubble": "#3cc47c",
+     "bubble_opacity": 0.18
+    },
+    "lime": {
+     "highlight": "#f0fcb4",
+     "main": "#c0e84c",
+     "shade": "#7fa51c",
+     "mark": "#c0e84c",
+     "text": "#c0e84c",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#c0e84c",
+     "bubble": "#c0e84c",
+     "bubble_opacity": 0.18
+    },
+    "yellow": {
+     "highlight": "#ffe0a0",
+     "main": "#f3bd5c",
+     "shade": "#d98f2e",
+     "mark": "#f3bd5c",
+     "text": "#f3bd5c",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f3bd5c",
+     "bubble": "#f3bd5c",
+     "bubble_opacity": 0.18
+    },
+    "orange": {
+     "highlight": "#ffdcb0",
+     "main": "#ff9a3a",
+     "shade": "#d4600c",
+     "mark": "#ff9a3a",
+     "text": "#ff9a3a",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ff9a3a",
+     "bubble": "#ff9a3a",
+     "bubble_opacity": 0.18
+    },
+    "coral": {
+     "highlight": "#ffd6c4",
+     "main": "#ff8a65",
+     "shade": "#d9502c",
+     "mark": "#ff8a65",
+     "text": "#ff8a65",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ff8a65",
+     "bubble": "#ff8a65",
+     "bubble_opacity": 0.18
+    },
+    "red": {
+     "highlight": "#ffc2b8",
+     "main": "#ee4b43",
+     "shade": "#a01a1e",
+     "mark": "#ee4b43",
+     "text": "#ee4b43",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ee4b43",
+     "bubble": "#ee4b43",
+     "bubble_opacity": 0.18
+    },
+    "white": {
+     "highlight": "#ffffff",
+     "main": "#dcdde1",
+     "shade": "#a3a5ad",
+     "mark": "#dcdde1",
+     "text": "#dcdde1",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#dcdde1",
+     "bubble": "#dcdde1",
+     "bubble_opacity": 0.18
+    }
+   },
+   "plastic": {
+    "cyan": {
+     "highlight": "#8df0ff",
+     "main": "#50cde6",
+     "shade": "#12a9cc",
+     "mark": "#50cde6",
+     "text": "#50cde6",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#50cde6",
+     "bubble": "#50cde6",
+     "bubble_opacity": 0.18
+    },
+    "ice-blue": {
+     "highlight": "#cbe6ff",
+     "main": "#99c6f6",
+     "shade": "#66a6ec",
+     "mark": "#99c6f6",
+     "text": "#99c6f6",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#99c6f6",
+     "bubble": "#99c6f6",
+     "bubble_opacity": 0.18
+    },
+    "blue": {
+     "highlight": "#5b9bff",
+     "main": "#396fe2",
+     "shade": "#1743c4",
+     "mark": "#396fe2",
+     "text": "#4781ee",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#396fe2",
+     "bubble": "#396fe2",
+     "bubble_opacity": 0.18
+    },
+    "navy": {
+     "highlight": "#3150a4",
+     "main": "#1d326f",
+     "shade": "#081339",
+     "mark": "#506ab2",
+     "text": "#6f85bf",
+     "on_main": "#ffffff",
+     "edge": "#506ab2",
+     "glow": "#506ab2",
+     "bubble": "#1d326f",
+     "bubble_opacity": 0.78
+    },
+    "midnight": {
+     "highlight": "#111d4d",
+     "main": "#09102d",
+     "shade": "#01030c",
+     "mark": "#646c8b",
+     "text": "#888ea6",
+     "on_main": "#ffffff",
+     "edge": "#646c8b",
+     "glow": "#646c8b",
+     "bubble": "#09102d",
+     "bubble_opacity": 0.78
+    },
+    "purple": {
+     "highlight": "#9b6bff",
+     "main": "#7245d7",
+     "shade": "#491eae",
+     "mark": "#7649db",
+     "text": "#9767fb",
+     "on_main": "#ffffff",
+     "edge": null,
+     "glow": "#7245d7",
+     "bubble": "#7649db",
+     "bubble_opacity": 0.18
+    },
+    "sea-green": {
+     "highlight": "#a4f0dd",
+     "main": "#68cbb4",
+     "shade": "#2ba58a",
+     "mark": "#68cbb4",
+     "text": "#68cbb4",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#68cbb4",
+     "bubble": "#68cbb4",
+     "bubble_opacity": 0.18
+    },
+    "green": {
+     "highlight": "#5fe6a0",
+     "main": "#35c07e",
+     "shade": "#0a9a5c",
+     "mark": "#35c07e",
+     "text": "#35c07e",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#35c07e",
+     "bubble": "#35c07e",
+     "bubble_opacity": 0.18
+    },
+    "lime": {
+     "highlight": "#d4ff5e",
+     "main": "#a9e538",
+     "shade": "#7ecb12",
+     "mark": "#a9e538",
+     "text": "#a9e538",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#a9e538",
+     "bubble": "#a9e538",
+     "bubble_opacity": 0.18
+    },
+    "yellow": {
+     "highlight": "#ffe05c",
+     "main": "#f8ca2e",
+     "shade": "#f0b400",
+     "mark": "#f8ca2e",
+     "text": "#f8ca2e",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f8ca2e",
+     "bubble": "#f8ca2e",
+     "bubble_opacity": 0.18
+    },
+    "orange": {
+     "highlight": "#ffb052",
+     "main": "#f98d2f",
+     "shade": "#f26a0c",
+     "mark": "#f98d2f",
+     "text": "#f98d2f",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f98d2f",
+     "bubble": "#f98d2f",
+     "bubble_opacity": 0.18
+    },
+    "coral": {
+     "highlight": "#ffa587",
+     "main": "#f3805f",
+     "shade": "#e65a37",
+     "mark": "#f3805f",
+     "text": "#f3805f",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f3805f",
+     "bubble": "#f3805f",
+     "bubble_opacity": 0.18
+    },
+    "red": {
+     "highlight": "#ff7363",
+     "main": "#e44943",
+     "shade": "#c81f22",
+     "mark": "#e44943",
+     "text": "#e84f48",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#e44943",
+     "bubble": "#e44943",
+     "bubble_opacity": 0.18
+    },
+    "white": {
+     "highlight": "#ffffff",
+     "main": "#e2e4e8",
+     "shade": "#c4c8d0",
+     "mark": "#e2e4e8",
+     "text": "#e2e4e8",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#e2e4e8",
+     "bubble": "#e2e4e8",
+     "bubble_opacity": 0.18
+    }
+   }
+  },
+  "dark": {
+   "glass": {
+    "cyan": {
+     "highlight": "#d2fbff",
+     "main": "#62dcf0",
+     "shade": "#1f9dba",
+     "mark": "#62dcf0",
+     "text": "#62dcf0",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#62dcf0",
+     "bubble": "#62dcf0",
+     "bubble_opacity": 0.18
+    },
+    "ice-blue": {
+     "highlight": "#d9ecff",
+     "main": "#8cc0f8",
+     "shade": "#4a86dc",
+     "mark": "#8cc0f8",
+     "text": "#8cc0f8",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#8cc0f8",
+     "bubble": "#8cc0f8",
+     "bubble_opacity": 0.18
+    },
+    "blue": {
+     "highlight": "#bccdff",
+     "main": "#4f78f0",
+     "shade": "#2745b8",
+     "mark": "#5a81f2",
+     "text": "#86a3f8",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#4f78f0",
+     "bubble": "#5a81f2",
+     "bubble_opacity": 0.18
+    },
+    "navy": {
+     "highlight": "#8ea6e4",
+     "main": "#25459a",
+     "shade": "#0f2257",
+     "mark": "#6984ca",
+     "text": "#8ea6e4",
+     "on_main": "#ffffff",
+     "edge": "#6984ca",
+     "glow": "#6984ca",
+     "bubble": "#25459a",
+     "bubble_opacity": 0.78
+    },
+    "midnight": {
+     "highlight": "#5a75cf",
+     "main": "#0e1f5a",
+     "shade": "#030819",
+     "mark": "#6b83d4",
+     "text": "#94a5e0",
+     "on_main": "#ffffff",
+     "edge": "#6b83d4",
+     "glow": "#6b83d4",
+     "bubble": "#0e1f5a",
+     "bubble_opacity": 0.78
+    },
+    "purple": {
+     "highlight": "#e4deff",
+     "main": "#ab9bf6",
+     "shade": "#6f58d8",
+     "mark": "#ab9bf6",
+     "text": "#ab9bf6",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ab9bf6",
+     "bubble": "#ab9bf6",
+     "bubble_opacity": 0.18
+    },
+    "sea-green": {
+     "highlight": "#cdf6e8",
+     "main": "#6fd3b7",
+     "shade": "#2c9c82",
+     "mark": "#6fd3b7",
+     "text": "#6fd3b7",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#6fd3b7",
+     "bubble": "#6fd3b7",
+     "bubble_opacity": 0.18
+    },
+    "green": {
+     "highlight": "#a9f2c6",
+     "main": "#3cc47c",
+     "shade": "#16814a",
+     "mark": "#3cc47c",
+     "text": "#3cc47c",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#3cc47c",
+     "bubble": "#3cc47c",
+     "bubble_opacity": 0.18
+    },
+    "lime": {
+     "highlight": "#f0fcb4",
+     "main": "#c0e84c",
+     "shade": "#7fa51c",
+     "mark": "#c0e84c",
+     "text": "#c0e84c",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#c0e84c",
+     "bubble": "#c0e84c",
+     "bubble_opacity": 0.18
+    },
+    "yellow": {
+     "highlight": "#ffe0a0",
+     "main": "#f3bd5c",
+     "shade": "#d98f2e",
+     "mark": "#f3bd5c",
+     "text": "#f3bd5c",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f3bd5c",
+     "bubble": "#f3bd5c",
+     "bubble_opacity": 0.18
+    },
+    "orange": {
+     "highlight": "#ffdcb0",
+     "main": "#ff9a3a",
+     "shade": "#d4600c",
+     "mark": "#ff9a3a",
+     "text": "#ff9a3a",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ff9a3a",
+     "bubble": "#ff9a3a",
+     "bubble_opacity": 0.18
+    },
+    "coral": {
+     "highlight": "#ffd6c4",
+     "main": "#ff8a65",
+     "shade": "#d9502c",
+     "mark": "#ff8a65",
+     "text": "#ff8a65",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ff8a65",
+     "bubble": "#ff8a65",
+     "bubble_opacity": 0.18
+    },
+    "red": {
+     "highlight": "#ffc2b8",
+     "main": "#ee4b43",
+     "shade": "#a01a1e",
+     "mark": "#ee4b43",
+     "text": "#f7877e",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ee4b43",
+     "bubble": "#ee4b43",
+     "bubble_opacity": 0.18
+    },
+    "white": {
+     "highlight": "#ffffff",
+     "main": "#dcdde1",
+     "shade": "#a3a5ad",
+     "mark": "#dcdde1",
+     "text": "#dcdde1",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#dcdde1",
+     "bubble": "#dcdde1",
+     "bubble_opacity": 0.18
+    }
+   },
+   "plastic": {
+    "cyan": {
+     "highlight": "#8df0ff",
+     "main": "#50cde6",
+     "shade": "#12a9cc",
+     "mark": "#50cde6",
+     "text": "#50cde6",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#50cde6",
+     "bubble": "#50cde6",
+     "bubble_opacity": 0.18
+    },
+    "ice-blue": {
+     "highlight": "#cbe6ff",
+     "main": "#99c6f6",
+     "shade": "#66a6ec",
+     "mark": "#99c6f6",
+     "text": "#99c6f6",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#99c6f6",
+     "bubble": "#99c6f6",
+     "bubble_opacity": 0.18
+    },
+    "blue": {
+     "highlight": "#5b9bff",
+     "main": "#396fe2",
+     "shade": "#1743c4",
+     "mark": "#4883ef",
+     "text": "#74aaff",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#396fe2",
+     "bubble": "#4883ef",
+     "bubble_opacity": 0.18
+    },
+    "navy": {
+     "highlight": "#3150a4",
+     "main": "#1d326f",
+     "shade": "#081339",
+     "mark": "#6f85bf",
+     "text": "#98a8d2",
+     "on_main": "#ffffff",
+     "edge": "#6f85bf",
+     "glow": "#6f85bf",
+     "bubble": "#1d326f",
+     "bubble_opacity": 0.78
+    },
+    "midnight": {
+     "highlight": "#111d4d",
+     "main": "#09102d",
+     "shade": "#01030c",
+     "mark": "#888ea6",
+     "text": "#a0a5b8",
+     "on_main": "#ffffff",
+     "edge": "#888ea6",
+     "glow": "#888ea6",
+     "bubble": "#09102d",
+     "bubble_opacity": 0.78
+    },
+    "purple": {
+     "highlight": "#9b6bff",
+     "main": "#7245d7",
+     "shade": "#491eae",
+     "mark": "#9969fd",
+     "text": "#b997ff",
+     "on_main": "#ffffff",
+     "edge": null,
+     "glow": "#7245d7",
+     "bubble": "#9969fd",
+     "bubble_opacity": 0.18
+    },
+    "sea-green": {
+     "highlight": "#a4f0dd",
+     "main": "#68cbb4",
+     "shade": "#2ba58a",
+     "mark": "#68cbb4",
+     "text": "#68cbb4",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#68cbb4",
+     "bubble": "#68cbb4",
+     "bubble_opacity": 0.18
+    },
+    "green": {
+     "highlight": "#5fe6a0",
+     "main": "#35c07e",
+     "shade": "#0a9a5c",
+     "mark": "#35c07e",
+     "text": "#35c07e",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#35c07e",
+     "bubble": "#35c07e",
+     "bubble_opacity": 0.18
+    },
+    "lime": {
+     "highlight": "#d4ff5e",
+     "main": "#a9e538",
+     "shade": "#7ecb12",
+     "mark": "#a9e538",
+     "text": "#a9e538",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#a9e538",
+     "bubble": "#a9e538",
+     "bubble_opacity": 0.18
+    },
+    "yellow": {
+     "highlight": "#ffe05c",
+     "main": "#f8ca2e",
+     "shade": "#f0b400",
+     "mark": "#f8ca2e",
+     "text": "#f8ca2e",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f8ca2e",
+     "bubble": "#f8ca2e",
+     "bubble_opacity": 0.18
+    },
+    "orange": {
+     "highlight": "#ffb052",
+     "main": "#f98d2f",
+     "shade": "#f26a0c",
+     "mark": "#f98d2f",
+     "text": "#f98d2f",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f98d2f",
+     "bubble": "#f98d2f",
+     "bubble_opacity": 0.18
+    },
+    "coral": {
+     "highlight": "#ffa587",
+     "main": "#f3805f",
+     "shade": "#e65a37",
+     "mark": "#f3805f",
+     "text": "#f68969",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f3805f",
+     "bubble": "#f3805f",
+     "bubble_opacity": 0.18
+    },
+    "red": {
+     "highlight": "#ff7363",
+     "main": "#e44943",
+     "shade": "#c81f22",
+     "mark": "#e95149",
+     "text": "#ff8173",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#e44943",
+     "bubble": "#e95149",
+     "bubble_opacity": 0.18
+    },
+    "white": {
+     "highlight": "#ffffff",
+     "main": "#e2e4e8",
+     "shade": "#c4c8d0",
+     "mark": "#e2e4e8",
+     "text": "#e2e4e8",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#e2e4e8",
+     "bubble": "#e2e4e8",
+     "bubble_opacity": 0.18
+    }
+   }
+  },
+  "grey": {
+   "glass": {
+    "cyan": {
+     "highlight": "#d2fbff",
+     "main": "#62dcf0",
+     "shade": "#1f9dba",
+     "mark": "#62dcf0",
+     "text": "#62dcf0",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#62dcf0",
+     "bubble": "#62dcf0",
+     "bubble_opacity": 0.18
+    },
+    "ice-blue": {
+     "highlight": "#d9ecff",
+     "main": "#8cc0f8",
+     "shade": "#4a86dc",
+     "mark": "#8cc0f8",
+     "text": "#abd2fb",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#8cc0f8",
+     "bubble": "#8cc0f8",
+     "bubble_opacity": 0.18
+    },
+    "blue": {
+     "highlight": "#bccdff",
+     "main": "#4f78f0",
+     "shade": "#2745b8",
+     "mark": "#8ba7f8",
+     "text": "#bccdff",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#4f78f0",
+     "bubble": "#8ba7f8",
+     "bubble_opacity": 0.18
+    },
+    "navy": {
+     "highlight": "#8ea6e4",
+     "main": "#25459a",
+     "shade": "#0f2257",
+     "mark": "#8ea6e4",
+     "text": "#c1cef0",
+     "on_main": "#ffffff",
+     "edge": "#8ea6e4",
+     "glow": "#8ea6e4",
+     "bubble": "#25459a",
+     "bubble_opacity": 0.78
+    },
+    "midnight": {
+     "highlight": "#5a75cf",
+     "main": "#0e1f5a",
+     "shade": "#030819",
+     "mark": "#94a5e0",
+     "text": "#c5cfee",
+     "on_main": "#ffffff",
+     "edge": "#94a5e0",
+     "glow": "#94a5e0",
+     "bubble": "#0e1f5a",
+     "bubble_opacity": 0.78
+    },
+    "purple": {
+     "highlight": "#e4deff",
+     "main": "#ab9bf6",
+     "shade": "#6f58d8",
+     "mark": "#ab9bf6",
+     "text": "#d0c7fc",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ab9bf6",
+     "bubble": "#ab9bf6",
+     "bubble_opacity": 0.18
+    },
+    "sea-green": {
+     "highlight": "#cdf6e8",
+     "main": "#6fd3b7",
+     "shade": "#2c9c82",
+     "mark": "#6fd3b7",
+     "text": "#87dcc3",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#6fd3b7",
+     "bubble": "#6fd3b7",
+     "bubble_opacity": 0.18
+    },
+    "green": {
+     "highlight": "#a9f2c6",
+     "main": "#3cc47c",
+     "shade": "#16814a",
+     "mark": "#3cc47c",
+     "text": "#7de0a8",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#3cc47c",
+     "bubble": "#3cc47c",
+     "bubble_opacity": 0.18
+    },
+    "lime": {
+     "highlight": "#f0fcb4",
+     "main": "#c0e84c",
+     "shade": "#7fa51c",
+     "mark": "#c0e84c",
+     "text": "#c0e84c",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#c0e84c",
+     "bubble": "#c0e84c",
+     "bubble_opacity": 0.18
+    },
+    "yellow": {
+     "highlight": "#ffe0a0",
+     "main": "#f3bd5c",
+     "shade": "#d98f2e",
+     "mark": "#f3bd5c",
+     "text": "#f6c66d",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f3bd5c",
+     "bubble": "#f3bd5c",
+     "bubble_opacity": 0.18
+    },
+    "orange": {
+     "highlight": "#ffdcb0",
+     "main": "#ff9a3a",
+     "shade": "#d4600c",
+     "mark": "#ff9a3a",
+     "text": "#ffc281",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ff9a3a",
+     "bubble": "#ff9a3a",
+     "bubble_opacity": 0.18
+    },
+    "coral": {
+     "highlight": "#ffd6c4",
+     "main": "#ff8a65",
+     "shade": "#d9502c",
+     "mark": "#ff8a65",
+     "text": "#ffbfa8",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ff8a65",
+     "bubble": "#ff8a65",
+     "bubble_opacity": 0.18
+    },
+    "red": {
+     "highlight": "#ffc2b8",
+     "main": "#ee4b43",
+     "shade": "#a01a1e",
+     "mark": "#f7877e",
+     "text": "#febcb2",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ee4b43",
+     "bubble": "#f7877e",
+     "bubble_opacity": 0.18
+    },
+    "white": {
+     "highlight": "#ffffff",
+     "main": "#dcdde1",
+     "shade": "#a3a5ad",
+     "mark": "#dcdde1",
+     "text": "#dcdde1",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#dcdde1",
+     "bubble": "#dcdde1",
+     "bubble_opacity": 0.18
+    }
+   },
+   "plastic": {
+    "cyan": {
+     "highlight": "#8df0ff",
+     "main": "#50cde6",
+     "shade": "#12a9cc",
+     "mark": "#50cde6",
+     "text": "#6bddf1",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#50cde6",
+     "bubble": "#50cde6",
+     "bubble_opacity": 0.18
+    },
+    "ice-blue": {
+     "highlight": "#cbe6ff",
+     "main": "#99c6f6",
+     "shade": "#66a6ec",
+     "mark": "#99c6f6",
+     "text": "#a8d0f9",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#99c6f6",
+     "bubble": "#99c6f6",
+     "bubble_opacity": 0.18
+    },
+    "blue": {
+     "highlight": "#5b9bff",
+     "main": "#396fe2",
+     "shade": "#1743c4",
+     "mark": "#74aaff",
+     "text": "#b5d2ff",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#396fe2",
+     "bubble": "#74aaff",
+     "bubble_opacity": 0.18
+    },
+    "navy": {
+     "highlight": "#3150a4",
+     "main": "#1d326f",
+     "shade": "#081339",
+     "mark": "#98a8d2",
+     "text": "#ccd3e8",
+     "on_main": "#ffffff",
+     "edge": "#98a8d2",
+     "glow": "#98a8d2",
+     "bubble": "#1d326f",
+     "bubble_opacity": 0.78
+    },
+    "midnight": {
+     "highlight": "#111d4d",
+     "main": "#09102d",
+     "shade": "#01030c",
+     "mark": "#acb0c1",
+     "text": "#cfd2db",
+     "on_main": "#ffffff",
+     "edge": "#acb0c1",
+     "glow": "#acb0c1",
+     "bubble": "#09102d",
+     "bubble_opacity": 0.78
+    },
+    "purple": {
+     "highlight": "#9b6bff",
+     "main": "#7245d7",
+     "shade": "#491eae",
+     "mark": "#b997ff",
+     "text": "#d7c4ff",
+     "on_main": "#ffffff",
+     "edge": null,
+     "glow": "#7245d7",
+     "bubble": "#b997ff",
+     "bubble_opacity": 0.18
+    },
+    "sea-green": {
+     "highlight": "#a4f0dd",
+     "main": "#68cbb4",
+     "shade": "#2ba58a",
+     "mark": "#68cbb4",
+     "text": "#83dcc6",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#68cbb4",
+     "bubble": "#68cbb4",
+     "bubble_opacity": 0.18
+    },
+    "green": {
+     "highlight": "#5fe6a0",
+     "main": "#35c07e",
+     "shade": "#0a9a5c",
+     "mark": "#35c07e",
+     "text": "#5de49e",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#35c07e",
+     "bubble": "#35c07e",
+     "bubble_opacity": 0.18
+    },
+    "lime": {
+     "highlight": "#d4ff5e",
+     "main": "#a9e538",
+     "shade": "#7ecb12",
+     "mark": "#a9e538",
+     "text": "#a9e538",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#a9e538",
+     "bubble": "#a9e538",
+     "bubble_opacity": 0.18
+    },
+    "yellow": {
+     "highlight": "#ffe05c",
+     "main": "#f8ca2e",
+     "shade": "#f0b400",
+     "mark": "#f8ca2e",
+     "text": "#f8ca2e",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f8ca2e",
+     "bubble": "#f8ca2e",
+     "bubble_opacity": 0.18
+    },
+    "orange": {
+     "highlight": "#ffb052",
+     "main": "#f98d2f",
+     "shade": "#f26a0c",
+     "mark": "#f98d2f",
+     "text": "#ffc075",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f98d2f",
+     "bubble": "#f98d2f",
+     "bubble_opacity": 0.18
+    },
+    "coral": {
+     "highlight": "#ffa587",
+     "main": "#f3805f",
+     "shade": "#e65a37",
+     "mark": "#f68969",
+     "text": "#ffc0ab",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#f3805f",
+     "bubble": "#f68969",
+     "bubble_opacity": 0.18
+    },
+    "red": {
+     "highlight": "#ff7363",
+     "main": "#e44943",
+     "shade": "#c81f22",
+     "mark": "#ff887a",
+     "text": "#ffc0b9",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#e44943",
+     "bubble": "#ff887a",
+     "bubble_opacity": 0.18
+    },
+    "white": {
+     "highlight": "#ffffff",
+     "main": "#e2e4e8",
+     "shade": "#c4c8d0",
+     "mark": "#e2e4e8",
+     "text": "#e2e4e8",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#e2e4e8",
+     "bubble": "#e2e4e8",
+     "bubble_opacity": 0.18
+    }
+   }
+  },
+  "light": {
+   "glass": {
+    "cyan": {
+     "highlight": "#d2fbff",
+     "main": "#62dcf0",
+     "shade": "#1f9dba",
+     "mark": "#197e95",
+     "text": "#135e70",
+     "on_main": "#0d1b20",
+     "edge": "#197e95",
+     "glow": "#62dcf0",
+     "bubble": "#197e95",
+     "bubble_opacity": 0.18
+    },
+    "ice-blue": {
+     "highlight": "#d9ecff",
+     "main": "#8cc0f8",
+     "shade": "#4a86dc",
+     "mark": "#3f72bb",
+     "text": "#30578f",
+     "on_main": "#0d1b20",
+     "edge": "#3f72bb",
+     "glow": "#8cc0f8",
+     "bubble": "#3f72bb",
+     "bubble_opacity": 0.18
+    },
+    "blue": {
+     "highlight": "#bccdff",
+     "main": "#4f78f0",
+     "shade": "#2745b8",
+     "mark": "#456be2",
+     "text": "#2f4fc3",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#4f78f0",
+     "bubble": "#456be2",
+     "bubble_opacity": 0.18
+    },
+    "navy": {
+     "highlight": "#8ea6e4",
+     "main": "#25459a",
+     "shade": "#0f2257",
+     "mark": "#25459a",
+     "text": "#25459a",
+     "on_main": "#ffffff",
+     "edge": null,
+     "glow": "#25459a",
+     "bubble": "#25459a",
+     "bubble_opacity": 0.18
+    },
+    "midnight": {
+     "highlight": "#5a75cf",
+     "main": "#0e1f5a",
+     "shade": "#030819",
+     "mark": "#0e1f5a",
+     "text": "#0e1f5a",
+     "on_main": "#ffffff",
+     "edge": null,
+     "glow": "#0e1f5a",
+     "bubble": "#0e1f5a",
+     "bubble_opacity": 0.18
+    },
+    "purple": {
+     "highlight": "#e4deff",
+     "main": "#ab9bf6",
+     "shade": "#6f58d8",
+     "mark": "#7862dd",
+     "text": "#5946ad",
+     "on_main": "#0d1b20",
+     "edge": "#7862dd",
+     "glow": "#ab9bf6",
+     "bubble": "#7862dd",
+     "bubble_opacity": 0.18
+    },
+    "sea-green": {
+     "highlight": "#cdf6e8",
+     "main": "#6fd3b7",
+     "shade": "#2c9c82",
+     "mark": "#237d68",
+     "text": "#1d6555",
+     "on_main": "#0d1b20",
+     "edge": "#237d68",
+     "glow": "#6fd3b7",
+     "bubble": "#237d68",
+     "bubble_opacity": 0.18
+    },
+    "green": {
+     "highlight": "#a9f2c6",
+     "main": "#3cc47c",
+     "shade": "#16814a",
+     "mark": "#18844d",
+     "text": "#12673b",
+     "on_main": "#0d1b20",
+     "edge": "#18844d",
+     "glow": "#3cc47c",
+     "bubble": "#18844d",
+     "bubble_opacity": 0.18
+    },
+    "lime": {
+     "highlight": "#f0fcb4",
+     "main": "#c0e84c",
+     "shade": "#7fa51c",
+     "mark": "#5f7c15",
+     "text": "#465b0f",
+     "on_main": "#0d1b20",
+     "edge": "#5f7c15",
+     "glow": "#c0e84c",
+     "bubble": "#5f7c15",
+     "bubble_opacity": 0.18
+    },
+    "yellow": {
+     "highlight": "#ffe0a0",
+     "main": "#f3bd5c",
+     "shade": "#d98f2e",
+     "mark": "#986420",
+     "text": "#774f19",
+     "on_main": "#0d1b20",
+     "edge": "#986420",
+     "glow": "#f3bd5c",
+     "bubble": "#986420",
+     "bubble_opacity": 0.18
+    },
+    "orange": {
+     "highlight": "#ffdcb0",
+     "main": "#ff9a3a",
+     "shade": "#d4600c",
+     "mark": "#bf560b",
+     "text": "#944308",
+     "on_main": "#0d1b20",
+     "edge": "#bf560b",
+     "glow": "#ff9a3a",
+     "bubble": "#bf560b",
+     "bubble_opacity": 0.18
+    },
+    "coral": {
+     "highlight": "#ffd6c4",
+     "main": "#ff8a65",
+     "shade": "#d9502c",
+     "mark": "#c34828",
+     "text": "#98381f",
+     "on_main": "#0d1b20",
+     "edge": "#c34828",
+     "glow": "#ff8a65",
+     "bubble": "#c34828",
+     "bubble_opacity": 0.18
+    },
+    "red": {
+     "highlight": "#ffc2b8",
+     "main": "#ee4b43",
+     "shade": "#a01a1e",
+     "mark": "#d73c38",
+     "text": "#ac2124",
+     "on_main": "#0d1b20",
+     "edge": null,
+     "glow": "#ee4b43",
+     "bubble": "#d73c38",
+     "bubble_opacity": 0.18
+    },
+    "white": {
+     "highlight": "#ffffff",
+     "main": "#dcdde1",
+     "shade": "#a3a5ad",
+     "mark": "#727379",
+     "text": "#525357",
+     "on_main": "#0d1b20",
+     "edge": "#727379",
+     "glow": "#dcdde1",
+     "bubble": "#727379",
+     "bubble_opacity": 0.18
+    }
+   },
+   "plastic": {
+    "cyan": {
+     "highlight": "#8df0ff",
+     "main": "#50cde6",
+     "shade": "#12a9cc",
+     "mark": "#0e7f99",
+     "text": "#0a5d70",
+     "on_main": "#0d1b20",
+     "edge": "#0e7f99",
+     "glow": "#50cde6",
+     "bubble": "#0e7f99",
+     "bubble_opacity": 0.18
+    },
+    "ice-blue": {
+     "highlight": "#cbe6ff",
+     "main": "#99c6f6",
+     "shade": "#66a6ec",
+     "mark": "#4774a5",
+     "text": "#385b82",
+     "on_main": "#0d1b20",
+     "edge": "#4774a5",
+     "glow": "#99c6f6",
+     "bubble": "#4774a5",
+     "bubble_opacity": 0.18
+    },
+    "blue": {
+     "highlight": "#5b9bff",
+     "main": "#396fe2",
+     "shade": "#1743c4",
+     "mark": "#396fe2",
+     "text": "#204ecc",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#396fe2",
+     "bubble": "#396fe2",
+     "bubble_opacity": 0.18
+    },
+    "navy": {
+     "highlight": "#3150a4",
+     "main": "#1d326f",
+     "shade": "#081339",
+     "mark": "#1d326f",
+     "text": "#1d326f",
+     "on_main": "#ffffff",
+     "edge": null,
+     "glow": "#1d326f",
+     "bubble": "#1d326f",
+     "bubble_opacity": 0.18
+    },
+    "midnight": {
+     "highlight": "#111d4d",
+     "main": "#09102d",
+     "shade": "#01030c",
+     "mark": "#09102d",
+     "text": "#09102d",
+     "on_main": "#ffffff",
+     "edge": null,
+     "glow": "#09102d",
+     "bubble": "#09102d",
+     "bubble_opacity": 0.18
+    },
+    "purple": {
+     "highlight": "#9b6bff",
+     "main": "#7245d7",
+     "shade": "#491eae",
+     "mark": "#7245d7",
+     "text": "#6639cb",
+     "on_main": "#ffffff",
+     "edge": null,
+     "glow": "#7245d7",
+     "bubble": "#7245d7",
+     "bubble_opacity": 0.18
+    },
+    "sea-green": {
+     "highlight": "#a4f0dd",
+     "main": "#68cbb4",
+     "shade": "#2ba58a",
+     "mark": "#22846e",
+     "text": "#1a6353",
+     "on_main": "#0d1b20",
+     "edge": "#22846e",
+     "glow": "#68cbb4",
+     "bubble": "#22846e",
+     "bubble_opacity": 0.18
+    },
+    "green": {
+     "highlight": "#5fe6a0",
+     "main": "#35c07e",
+     "shade": "#0a9a5c",
+     "mark": "#09834e",
+     "text": "#07643c",
+     "on_main": "#0d1b20",
+     "edge": "#09834e",
+     "glow": "#35c07e",
+     "bubble": "#09834e",
+     "bubble_opacity": 0.18
+    },
+    "lime": {
+     "highlight": "#d4ff5e",
+     "main": "#a9e538",
+     "shade": "#7ecb12",
+     "mark": "#4c7a0b",
+     "text": "#395b08",
+     "on_main": "#0d1b20",
+     "edge": "#4c7a0b",
+     "glow": "#a9e538",
+     "bubble": "#4c7a0b",
+     "bubble_opacity": 0.18
+    },
+    "yellow": {
+     "highlight": "#ffe05c",
+     "main": "#f8ca2e",
+     "shade": "#f0b400",
+     "mark": "#906c00",
+     "text": "#6c5100",
+     "on_main": "#0d1b20",
+     "edge": "#906c00",
+     "glow": "#f8ca2e",
+     "bubble": "#906c00",
+     "bubble_opacity": 0.18
+    },
+    "orange": {
+     "highlight": "#ffb052",
+     "main": "#f98d2f",
+     "shade": "#f26a0c",
+     "mark": "#c2550a",
+     "text": "#914007",
+     "on_main": "#0d1b20",
+     "edge": "#c2550a",
+     "glow": "#f98d2f",
+     "bubble": "#c2550a",
+     "bubble_opacity": 0.18
+    },
+    "coral": {
+     "highlight": "#ffa587",
+     "main": "#f3805f",
+     "shade": "#e65a37",
+     "mark": "#c44d2f",
+     "text": "#963b24",
+     "on_main": "#0d1b20",
+     "edge": "#c44d2f",
+     "glow": "#f3805f",
+     "bubble": "#c44d2f",
+     "bubble_opacity": 0.18
+    },
+    "red": {
+     "highlight": "#ff7363",
+     "main": "#e44943",
+     "shade": "#c81f22",
+     "mark": "#d93836",
+     "text": "#aa1a1d",
+     "on_main": "#000000",
+     "edge": null,
+     "glow": "#e44943",
+     "bubble": "#d93836",
+     "bubble_opacity": 0.18
+    },
+    "white": {
+     "highlight": "#ffffff",
+     "main": "#e2e4e8",
+     "shade": "#c4c8d0",
+     "mark": "#6c6e72",
+     "text": "#585a5e",
+     "on_main": "#0d1b20",
+     "edge": "#6c6e72",
+     "glow": "#e2e4e8",
+     "bubble": "#6c6e72",
+     "bubble_opacity": 0.18
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>
+<radialGradient id="ball" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#d2fbff"/><stop offset=".42" stop-color="#62dcf0"/><stop offset="1" stop-color="#1f9dba"/></radialGradient>
+<linearGradient id="tile" gradientUnits="userSpaceOnUse" x1="100" y1="100" x2="306" y2="924"><stop offset="0" stop-color="#545558"/><stop offset="1" stop-color="#19191b"/></linearGradient>
+<linearGradient id="rim" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".35" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient>
+<clipPath id="body"><rect x="100" y="100" width="824" height="824" rx="185.4"/></clipPath>
+<filter id="frost" filterUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><feGaussianBlur stdDeviation="24"/></filter><filter id="shadow" filterUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><feGaussianBlur stdDeviation="20"/></filter><filter id="glow" filterUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><feGaussianBlur stdDeviation="30"/></filter>
+<g id="under0"><rect x="-300" y="-300" width="1624" height="1624" fill="url(#tile)"/><circle cx="640" cy="460" r="166" fill="#62dcf0" opacity=".4" filter="url(#glow)"/><circle cx="640" cy="460" r="160" fill="url(#ball)"/></g>
+<linearGradient id="glass0" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="800"><stop offset="0" stop-color="#fff" stop-opacity="0.45"/><stop offset="1" stop-color="#fff" stop-opacity="0.24"/></linearGradient>
+<mask id="in0" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><g fill="#fff"><circle cx="860" cy="900" r="330"/></g></mask>
+<mask id="out0" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><rect x="-600" y="-200" width="1900" height="1424" fill="#fff"/><g fill="#000"><circle cx="860" cy="900" r="330"/></g></mask>
+<mask id="edge0" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><g fill="#fff"><circle cx="860" cy="900" r="330"/></g><g transform="translate(0 5)" fill="#000"><circle cx="860" cy="900" r="330"/></g></mask>
+<g id="under1"><g mask="url(#out0)"><use href="#under0"/><g transform="translate(0 18)" fill="#000" opacity=".34" filter="url(#shadow)"><circle cx="860" cy="900" r="330"/></g></g><g mask="url(#in0)"><use href="#under0" filter="url(#frost)"/><rect x="-600" y="-200" width="1900" height="1424" fill="url(#glass0)"/></g><rect x="-600" y="-200" width="1900" height="1424" fill="#fff" opacity=".8" mask="url(#edge0)"/></g>
+<linearGradient id="glass1" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="800"><stop offset="0" stop-color="#fff" stop-opacity="0.63"/><stop offset="1" stop-color="#fff" stop-opacity="0.336"/></linearGradient>
+<mask id="in1" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><g fill="#fff"><circle cx="180" cy="860" r="350"/></g></mask>
+<mask id="out1" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><rect x="-600" y="-200" width="1900" height="1424" fill="#fff"/><g fill="#000"><circle cx="180" cy="860" r="350"/></g></mask>
+<mask id="edge1" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><g fill="#fff"><circle cx="180" cy="860" r="350"/></g><g transform="translate(0 5)" fill="#000"><circle cx="180" cy="860" r="350"/></g></mask>
+<g id="under2"><g mask="url(#out1)"><use href="#under1"/><g transform="translate(0 18)" fill="#000" opacity=".34" filter="url(#shadow)"><circle cx="180" cy="860" r="350"/></g></g><g mask="url(#in1)"><use href="#under1" filter="url(#frost)"/><rect x="-600" y="-200" width="1900" height="1424" fill="url(#glass1)"/></g><rect x="-600" y="-200" width="1900" height="1424" fill="#fff" opacity=".8" mask="url(#edge1)"/></g>
+<linearGradient id="glass2" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="800"><stop offset="0" stop-color="#fff" stop-opacity="0.855"/><stop offset="1" stop-color="#fff" stop-opacity="0.456"/></linearGradient>
+<mask id="in2" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><g fill="#fff"><circle cx="520" cy="1010" r="390"/></g></mask>
+<mask id="out2" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><rect x="-600" y="-200" width="1900" height="1424" fill="#fff"/><g fill="#000"><circle cx="520" cy="1010" r="390"/></g></mask>
+<mask id="edge2" maskUnits="userSpaceOnUse" x="-600" y="-200" width="1900" height="1424"><g fill="#fff"><circle cx="520" cy="1010" r="390"/></g><g transform="translate(0 5)" fill="#000"><circle cx="520" cy="1010" r="390"/></g></mask>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="185.4" fill="url(#tile)"/>
+<g clip-path="url(#body)"><g mask="url(#out2)"><use href="#under2"/><g transform="translate(0 18)" fill="#000" opacity=".34" filter="url(#shadow)"><circle cx="520" cy="1010" r="390"/></g></g><g mask="url(#in2)"><use href="#under2" filter="url(#frost)"/><rect x="-600" y="-200" width="1900" height="1424" fill="url(#glass2)"/></g><rect x="-600" y="-200" width="1900" height="1424" fill="#fff" opacity=".8" mask="url(#edge2)"/></g>
+<rect x="103" y="103" width="818" height="818" rx="182.4" fill="none" stroke="url(#rim)" stroke-width="6"/>
+</svg>

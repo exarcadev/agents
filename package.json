@@ -1,0 +1,13 @@
+{
+  "name": "exarca-agents",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "setup": "npm install && npm --prefix ui install",
+    "dev": "./scripts/ensure-cmake.sh && PATH=\"$HOME/.local/bin:$PATH\" tauri dev",
+    "build": ". ./scripts/release-env.sh && ./scripts/ensure-cmake.sh && PATH=\"$HOME/.local/bin:$PATH\" tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Exarca Agents",
+  "identifier": "dev.exarca.agents",
+  "build": {
+    "beforeDevCommand": {
+      "script": "npm run dev",
+      "cwd": "../ui",
+      "wait": false
+    },
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": "../ui"
+    },
+    "beforeBundleCommand": {
+      "script": "./scripts/dock-plugin.sh",
+      "cwd": ".."
+    },
+    "frontendDist": "../ui/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Exarca Agents",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 900,
+        "minHeight": 600,
+        "center": true,
+        "theme": "Dark",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 14, "y": 26 }
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "externalBin": [],
+    "resources": {
+      "THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt",
+      "../LICENSE": "LICENSE",
+      "../NOTICE": "NOTICE",
+      "icons/colours/*.icns": "icons/"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "entitlements": "Entitlements.plist",
+      "minimumSystemVersion": "13.5",
+      "files": {
+        "PlugIns/DockIcon.docktileplugin": "../target/dock/DockIcon.docktileplugin"
+      }
+    }
+  }
+}

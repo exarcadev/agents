@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Exarca Agents uses the microphone only while voice typing is on, to type what you say. Speech is turned into text on this Mac and never sent anywhere.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Exarca Agents opens Terminal when you connect an AI. An agent may ask for more only in a project where you let agents use your whole Mac.</string>
+  <!-- Keeps the picked icon in the Dock while the app is closed (dock/DockIcon.m). -->
+  <key>NSDockTilePlugIn</key>
+  <string>DockIcon.docktileplugin</string>
+</dict>
+</plist>
