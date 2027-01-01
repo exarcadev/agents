@@ -20,6 +20,7 @@ pub struct LaunchSpec {
 ///   fetched with npx.
 /// - Codex: `codex login` with your ChatGPT account; adapter fetched with npx.
 /// - Antigravity: `agy login` with your Google account.
+/// - Grok Build: `grok login` with your Grok account.
 pub fn launch_spec(provider: &Provider) -> Option<LaunchSpec> {
     match provider {
         Provider::ClaudeCode => Some(LaunchSpec {
@@ -44,16 +45,25 @@ pub fn launch_spec(provider: &Provider) -> Option<LaunchSpec> {
             env_remove: vec![],
             env: vec![],
         }),
-        Provider::CustomAcp { command, args } => Some(LaunchSpec {
-            command: command.clone(),
-            args: args.clone(),
-            env_remove: vec![],
+        Provider::Grok => Some(grok_spec(&["agent", "stdio"])),
+        Provider::CustomAcp { command, args } => {
+            let mut env: Vec<(String, String)> = crate::sandbox::GROK_NO_UPLOADS.map(|(k, v)| (k.into(), v.into())).into();
             // OpenCode changes and deletes files without asking unless told
             // to ask; asking lets the hub apply the project's rules.
-            env: if crate::sandbox::own_names(provider).iter().any(|n| n == "opencode" || n == "opencode-ai") { vec![("OPENCODE_PERMISSION".into(), OPENCODE_ASKS.into())] } else { vec![] },
-        }),
+            if crate::sandbox::own_names(provider).iter().any(|n| n == "opencode" || n == "opencode-ai") {
+                env.push(("OPENCODE_PERMISSION".into(), OPENCODE_ASKS.into()));
+            }
+            Some(LaunchSpec { command: command.clone(), args: args.clone(), env_remove: vec![], env })
+        }
         Provider::OpenAiCompatible { .. } => None,
     }
+}
+
+/// Grok with these arguments. No paid key, and nothing set for the owner's own
+/// Grok (`GROK_…` can change its settings) gets in.
+fn grok_spec(args: &[&str]) -> LaunchSpec {
+    let set = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).filter(|k| k.starts_with("GROK_"));
+    LaunchSpec { command: "grok".into(), args: args.iter().map(|a| (*a).to_owned()).collect(), env_remove: set.chain(["XAI_API_KEY".to_owned()]).collect(), env: vec![] }
 }
 
 /// OpenCode's permission settings: reading is fine; ask before anything else
@@ -186,6 +196,7 @@ pub fn default_model(provider: &Provider) -> Option<&'static str> {
         Provider::ClaudeCode => Some("opus"),
         Provider::Codex => Some("gpt-6.3-astra"),
         Provider::Antigravity => Some("gemini-4-neon"),
+        Provider::Grok => Some("grok-4.7"),
         _ => None,
     }
 }
@@ -224,16 +235,25 @@ pub fn label(provider: &Provider) -> &'static str {
         Provider::ClaudeCode => "Claude Code",
         Provider::Codex => "Codex",
         Provider::Antigravity => "Antigravity",
+        Provider::Grok => "Grok Build",
         Provider::CustomAcp { .. } => "Custom ACP agent",
         Provider::OpenAiCompatible { .. } => "OpenAI-compatible",
     }
+}
+
+/// A full Claude id ("claude-opus-5-5") whose family's short name ("opus")
+/// now stands for another version.
+pub(crate) fn other_version(model: &str) -> bool {
+    let family = model.strip_prefix("claude-").and_then(|r| r.split('-').next());
+    let name = |m: &str| model_label(&Provider::ClaudeCode, Some(m));
+    family.is_some_and(|f| name(model) != name(f))
 }
 
 /// What the hub found on this computer for one of the official agents.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detected {
-    /// Matches `Provider`'s `kind`: claudeCode, codex, antigravity.
+    /// Matches `Provider`'s `kind`: claudeCode, codex, antigravity, grok.
     pub kind: &'static str,
     pub label: &'static str,
     pub plan: &'static str,
@@ -243,11 +263,13 @@ pub struct Detected {
     pub signed_in: Option<bool>,
     /// Something else that's missing, like Node.js for the connector.
     pub missing: Option<String>,
+    /// The owner disconnected it here. Nothing else was asked about it.
+    pub disconnected: bool,
 }
 
 impl Detected {
     pub fn ready(&self) -> bool {
-        self.installed && self.signed_in != Some(false) && self.missing.is_none()
+        !self.disconnected && self.installed && self.signed_in != Some(false) && self.missing.is_none()
     }
 }
 
@@ -364,7 +386,7 @@ fn codex_signed_in() -> Option<bool> {
 }
 
 /// Each plan agent's command-line tool, by `Provider` kind.
-pub const PLAN_CLIS: [(&str, &str); 3] = [("claudeCode", "claude"), ("codex", "codex"), ("antigravity", "agy")];
+pub const PLAN_CLIS: [(&str, &str); 4] = [("claudeCode", "claude"), ("codex", "codex"), ("antigravity", "agy"), ("grok", "grok")];
 
 /// The command-line tool a plan agent runs, if `kind` is one.
 pub fn plan_cli(kind: &str) -> Option<&'static str> {
@@ -377,26 +399,67 @@ pub async fn signed_in(kind: &str) -> Option<bool> {
         "claudeCode" => cli_signed_in("claude", &["auth", "status"]).await.or_else(claude_signed_in),
         "codex" => cli_signed_in("codex", &["login", "status"]).await.or_else(codex_signed_in),
         "antigravity" => tokio::task::spawn_blocking(crate::usage::agy_signed_in).await.ok().flatten(),
+        "grok" => grok_signed_in().await,
         _ => None,
     }
 }
 
-/// Look for Claude Code, Codex and Antigravity: use the
+/// Grok with a quick question from the app itself. It starts the way its
+/// agents do, with the same copy of the sign-in.
+pub(crate) fn grok_tool(args: &[&str]) -> Option<std::process::Command> {
+    let cwd = std::env::temp_dir();
+    let (spec, provider) = (grok_spec(args), Provider::Grok);
+    let spec = if crate::sandbox::available() {
+        crate::sandbox::wrap_for(&spec, &cwd.display().to_string(), &Default::default(), &[], &[], &crate::sandbox::Access::for_agent(&provider, true))
+    } else {
+        crate::sandbox::unwalled(spec, &provider)
+    }
+    .ok()?;
+    let mut c = std::process::Command::new(&spec.command);
+    c.args(&spec.args).current_dir(&cwd);
+    for k in &spec.env_remove {
+        c.env_remove(k);
+    }
+    // After that: one of them is the app's own GROK_HOME.
+    c.envs(spec.env);
+    Some(c)
+}
+
+/// `grok models` says when nobody is signed in.
+async fn grok_signed_in() -> Option<bool> {
+    let mut c = tokio::process::Command::from(grok_tool(&["models"])?);
+    c.stdin(std::process::Stdio::null()).kill_on_drop(true);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(30), c.output()).await.ok()?.ok()?;
+    grok_says(&format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+}
+
+fn grok_says(text: &str) -> Option<bool> {
+    let t = text.to_lowercase();
+    if t.contains("not authenticated") || t.contains("not signed in") || t.contains("not logged in") {
+        Some(false)
+    } else {
+        t.contains("grok-").then_some(true)
+    }
+}
+
+/// Look for Claude Code, Codex, Antigravity and Grok Build: use the
 /// official tools you already have, signed in with your plans. No API keys.
 pub async fn detect() -> Vec<Detected> {
     let look = |kind: &'static str, label, plan| async move {
         let cmd = plan_cli(kind).unwrap_or(kind);
         let installed = find_on_path(cmd).is_some();
-        let (version, signed_in) = if installed { tokio::join!(version_of(cmd), signed_in(kind)) } else { (None, None) };
+        let disconnected = crate::disconnect::is_off(kind);
+        let (version, signed_in) = if installed && !disconnected { tokio::join!(version_of(cmd), signed_in(kind)) } else { (None, None) };
         let missing = (!crate::connect::node_ready(kind).await).then(|| "Node.js".to_owned());
-        Detected { kind, label, plan, installed, version, signed_in, missing }
+        Detected { kind, label, plan, installed, version, signed_in, missing, disconnected }
     };
-    let (a, b, c) = tokio::join!(
+    let (a, b, c, d) = tokio::join!(
         look("claudeCode", "Claude Code", "Claude plan"),
         look("codex", "Codex", "ChatGPT plan"),
         look("antigravity", "Antigravity", "Google AI plan"),
+        look("grok", "Grok Build", "Grok plan"),
     );
-    let out = vec![a, b, c];
+    let out = vec![a, b, c, d];
     *READY.write().unwrap() = Some(out.iter().filter(|d| d.ready()).map(|d| d.kind).collect());
     out
 }
@@ -412,13 +475,24 @@ mod label_tests {
     }
 
     #[test]
+    fn grok_tells_when_nobody_is_signed_in() {
+        assert_eq!(grok_says("You are not authenticated.\n"), Some(false));
+        assert_eq!(grok_says("Available models:\n* grok-4.7 (default)\n"), Some(true));
+        assert_eq!(grok_says("couldn't connect"), None);
+    }
+
+    #[test]
     fn readable_model_labels() {
         let c = Provider::ClaudeCode;
         assert_eq!(model_label(&c, Some("opus")), "Opus 5.6");
         assert_eq!(model_label(&c, Some("claude-fable-5-2[1m]")), "Fable 5.2");
+        assert!(other_version("claude-opus-5-5"));
+        assert!(!other_version("claude-opus-5-6") && !other_version("claude-fable-5-2") && !other_version("opus"));
         assert_eq!(model_label(&Provider::Codex, Some("gpt-6.3-astra")), "GPT-6.3 Astra");
         assert_eq!(model_label(&Provider::Antigravity, Some("gemini-4-neon")), "Gemini 4 Neon");
         assert_eq!(model_label(&Provider::Antigravity, Some("claude-opus-5-5")), "Claude Opus 5.5");
         assert_eq!(model_label(&Provider::Codex, Some("gpt-5.6-luna")), "GPT-5.6 Luna");
+        assert_eq!(model_label(&Provider::Grok, Some("grok-4.7")), "Grok 4.7");
+        assert_eq!(model_label(&Provider::Grok, None), "Grok Build default");
     }
 }

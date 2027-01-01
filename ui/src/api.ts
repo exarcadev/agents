@@ -96,14 +96,17 @@ export const api = {
   openNote: (projectId: string, id: string) => invoke<NotePage>("open_note", { projectId, id }),
   notePicture: (projectId: string, id: string) => invoke<string>("note_picture", { projectId, id }),
   showNote: (projectId: string, id: string, reveal: boolean) => invoke<void>("show_note", { projectId, id, reveal }),
-  /** `text` is null when no connected AI could answer; `failed` says why. */
-  helpAsk: (projectId: string | null, history: HelpTurn[], question: string, onScreen: string[]) =>
-    invoke<{ text: string | null; by: string | null; failed: string[] }>("help_ask", { projectId, history, question, onScreen }),
+  /** `ai` is a plan's kind or an added AI's id; no `model` means the app picks. `text` is null when it couldn't answer; `failed` says why. */
+  helpAsk: (ai: string, model: string | null, projectId: string | null, history: HelpTurn[], question: string, onScreen: string[]) =>
+    invoke<{ text: string | null; by: string; failed: string | null }>("help_ask", { ai, model, projectId, history, question, onScreen }),
   detectProviders: () => invoke<Detected[]>("detect_providers"),
   openInTerminal: (kind: string, action: "login" | "install") => invoke<void>("open_in_terminal", { kind, action }),
   connectStart: (kind: string) => invoke<void>("connect_start", { kind }),
   connectStatus: () => invoke<Partial<Record<Detected["kind"], ConnectProgress>>>("connect_status"),
   connectCancel: (kind: string) => invoke<void>("connect_cancel", { kind }),
+  /** The projects whose run stops when this AI is disconnected. */
+  runsOnAi: (kind: string) => invoke<string[]>("runs_on_ai", { kind }),
+  disconnectAi: (kind: string, signOut: boolean) => invoke<void>("disconnect_ai", { kind, signOut }),
   connectorUpdates: () => invoke<ConnectorUpdate[]>("connector_updates"),
   updateConnector: (kind: string) => invoke<void>("update_connector", { kind }),
   voiceStatus: () => invoke<VoiceStatus>("voice_status"),

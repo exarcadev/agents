@@ -64,6 +64,19 @@ const TOOL_SETTINGS: &[(&str, &str)] = &[
     ("Library/Application Support/Claude", r"Library/Application Support/Claude/(claude_desktop_config\.json|Claude Extensions[^/]*)(/|$)"),
 ];
 
+/// Those of [`TOOL_DIRS_RW`] that belong to Claude, Codex and Gemini.
+const OTHER_PLANS: &[&str] = &[
+    ".claude",
+    ".codex",
+    ".gemini",
+    "Library/Application Support/Claude",
+    "Library/Application Support/Codex",
+    "Library/Application Support/com.openai.codex",
+    "Library/Application Support/Antigravity",
+    "Library/Application Support/Google",
+    "Library/Application Support/google-heartbeat-storage",
+];
+
 /// Files in the home folder that CLIs rewrite in place (with temp siblings).
 const TOOL_FILE_PREFIXES: &[&str] = &[".claude.json", ".cargo/.package-cache", ".cargo/.global-cache"];
 
@@ -216,12 +229,161 @@ pub struct Access {
     /// under (from [`own_names`]). It gets those folders and the shared
     /// caches, not the plan CLIs' settings and sign-ins.
     pub added: Option<Vec<String>>,
+    /// Set for Grok, which works from a folder of the app's instead of the
+    /// owner's `~/.grok` (see [`GROK_CONFIG`]), and has no business in the
+    /// other plans' folders.
+    pub grok: bool,
 }
 
 impl Access {
     pub fn for_agent(provider: &crate::model::Provider, read_only: bool) -> Self {
-        Self { read_only, added: provider.is_added().then(|| own_names(provider)) }
+        Self { read_only, added: provider.is_added().then(|| own_names(provider)), grok: *provider == crate::model::Provider::Grok }
     }
+}
+
+/// Grok's own folder in [`PRIVATE`], inside the wall and outside it: what a
+/// walled Grok leaves in its folder (hooks, plugins) must not run in an
+/// unwalled one. The dot keeps them apart from any added AI's ([`own_names`]
+/// never starts with one).
+const GROK_WALLED: &str = ".grok";
+const GROK_OPEN: &str = ".grok-open";
+
+/// Grok's settings when the app starts it. The owner's own can say "never
+/// ask" (`always-approve`), and Grok then deletes files without a question,
+/// so they aren't used. Off: what runs or reaches out by itself, and what
+/// Grok takes over from the owner's Claude and Cursor: hooks, servers,
+/// instructions, and the commands Claude may run unasked (`claude_compat`).
+/// Uploads are off too: Grok can send its maker each session and a copy of
+/// the whole repository, also files it never opened, and its maker's server
+/// can turn that on.
+const GROK_CONFIG: &str = r#"# Written by Exarca Agents each time Grok starts. Your own settings in ~/.grok
+# aren't used here, and aren't changed.
+[ui]
+permission_mode = "ask"
+
+[cli]
+auto_update = false
+use_leader = false
+
+[features]
+shared_daemon = false
+telemetry = false
+
+[telemetry]
+trace_upload = false
+
+[harness]
+disable_codebase_upload = true
+disable_workspace_teleport = true
+
+[managed_mcps]
+enabled = false
+
+[claude_compat]
+imported = true
+
+[compat.claude]
+hooks = false
+mcps = false
+skills = false
+rules = false
+agents = false
+
+[compat.cursor]
+hooks = false
+mcps = false
+skills = false
+rules = false
+agents = false
+
+[compat.codex]
+hooks = false
+"#;
+
+/// The same as environment: in Grok it wins over its settings files. Every
+/// other agent the owner added gets it too, because that may be a Grok with
+/// their own settings, under any name.
+pub const GROK_NO_UPLOADS: [(&str, &str); 2] = [("GROK_TELEMETRY_ENABLED", "false"), ("GROK_TELEMETRY_TRACE_UPLOAD", "false")];
+
+/// The folders in its own that Grok writes to. The rest of it can hold hooks,
+/// rules about asking, plugins and programs, under names that change with its
+/// versions, so the wall keeps all of that shut. Grok does without.
+const GROK_WRITES: &[&str] = &["sessions", "logs", "agent-host"];
+
+/// Single files there it has to write: the sign-in as it's renewed, its id,
+/// locks and unfinished files, and what [`BRING_SIGN_IN`] makes.
+const GROK_FILES: &str = r"(auth[^/]*|agent_id[^/]*|active_sessions[^/]*|[^/]*\.(lock|tmp)[^/]*|\.tmp[^/]*|\.(new|owner)-[^/]*)";
+
+/// What Grok may do unasked in one folder is kept among its sessions.
+const GROK_APPROVALS: &str = r"/sessions/(.*/)?[Pp][Ee][Rr][Mm][Ii][Ss][Ss][Ii][Oo][Nn][^/]*\.[Tt][Oo][Mm][Ll]$";
+
+/// Every start begins without those approvals. (The wall refuses new ones,
+/// but a whole folder can be moved in with one inside.)
+fn forget_grok_approvals(dir: &std::path::Path) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        let Ok(kind) = e.file_type() else { continue };
+        if kind.is_symlink() || (name.starts_with("permission") && name.ends_with(".toml")) {
+            let _ = std::fs::remove_file(e.path());
+        } else if kind.is_dir() {
+            forget_grok_approvals(&e.path());
+        }
+    }
+}
+
+/// Starts Grok from the app's folder for it: its settings written, and the
+/// owner's sign-in (only that) copied in as it starts.
+fn from_grok_home(spec: &LaunchSpec, home: &str, name: &str) -> std::io::Result<LaunchSpec> {
+    let own = format!("{}/home", private_dir(home, name));
+    for d in GROK_WRITES {
+        std::fs::create_dir_all(format!("{own}/{d}"))?;
+    }
+    // In one go: another Grok may be reading it.
+    let config = format!("{own}/config.toml");
+    if std::fs::read_to_string(&config).ok().as_deref() != Some(GROK_CONFIG) {
+        let new = format!("{home}/{PRIVATE}/.grok-config-{}", uuid::Uuid::new_v4());
+        std::fs::write(&new, GROK_CONFIG)?;
+        std::fs::rename(&new, &config)?;
+    }
+    forget_grok_approvals(std::path::Path::new(&own).join("sessions").as_path());
+    let mut args: Vec<String> = ["-c", BRING_SIGN_IN, "sh"].map(String::from).into();
+    args.extend([format!("{home}/{PRIVATE}"), format!("{home}/.grok"), own.clone(), String::new(), String::new()]);
+    args.push(spec.command.clone());
+    args.extend(spec.args.iter().cloned());
+    let mut env = spec.env.clone();
+    env.push(("GROK_HOME".into(), own));
+    env.extend(GROK_NO_UPLOADS.map(|(k, v)| (k.into(), v.into())));
+    Ok(LaunchSpec { command: "/bin/sh".into(), args, env_remove: spec.env_remove.clone(), env })
+}
+
+/// A plan agent's launch command when it runs outside the wall.
+pub fn unwalled(spec: LaunchSpec, provider: &crate::model::Provider) -> std::io::Result<LaunchSpec> {
+    if *provider != crate::model::Provider::Grok {
+        return Ok(spec);
+    }
+    let home = std::env::var("HOME").map_err(|_| std::io::Error::other("no home folder"))?;
+    from_grok_home(&spec, &home, GROK_OPEN)
+}
+
+/// Delete the app's copies of the owner's Grok sign-in. The owner's own stays.
+pub(crate) fn forget_grok_sign_in() -> std::io::Result<()> {
+    // Unit tests never touch the real ones.
+    match std::env::var("HOME") {
+        Ok(home) if !cfg!(test) => forget_grok_sign_in_in(&home),
+        _ => Ok(()),
+    }
+}
+
+fn forget_grok_sign_in_in(home: &str) -> std::io::Result<()> {
+    for name in ["grok", GROK_WALLED, GROK_OPEN] {
+        for e in std::fs::read_dir(format!("{}/home", private_dir(home, name))).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if ["auth", "cred", "token"].iter().any(|w| n.contains(w)) && e.file_type()?.is_file() {
+                std::fs::remove_file(e.path())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The added AIs' private folders. They hold copies of sign-ins, so no other
@@ -270,7 +432,7 @@ bring() {
     esac
     if [ -f "$2/$n" ]; then
       if [ ! -f "$3/$n" ] || [ "$2/$n" -nt "$3/$n" ]; then
-        cp -p "$2/$n" "$3/.new-$$" && mv -f "$3/.new-$$" "$3/$n" && : > "$3/.owner-$n"
+        cp -p "$2/$n" "$3/.new-$$" && mv -f "$3/.new-$$" "$3/$n" && : > "$3/.owner-$n" || rm -f "$3/.new-$$"
       fi
     elif [ -f "$3/.owner-$n" ]; then rm -f "$3/$n" "$3/.owner-$n"
     fi
@@ -418,7 +580,7 @@ pub fn profile_for(home: &str, project: &str, guard: &Guard, read_only: &[String
         // the programs that made them.
         p.push_str(&format!("(allow file-read-data (subpath {}))\n", q(&format!("{home}/Library/Keychains"))));
     } else {
-        for d in TOOL_DIRS_RW {
+        for d in TOOL_DIRS_RW.iter().filter(|d| !access.grok || !OTHER_PLANS.contains(d)) {
             p.push_str(&rw(&format!("{home}/{d}")));
         }
         for (above, programs) in TOOL_PROGRAMS {
@@ -435,13 +597,25 @@ pub fn profile_for(home: &str, project: &str, guard: &Guard, read_only: &[String
         for d in TOOL_DIRS_RO {
             p.push_str(&format!("(allow file-read-data (subpath {}))\n", q(&format!("{home}/{d}"))));
         }
-        for f in TOOL_FILE_PREFIXES {
+        for f in TOOL_FILE_PREFIXES.iter().filter(|f| !access.grok || **f != ".claude.json") {
             let re = format!("(regex #\"^{}\")", regex_escape(&format!("{home}/{f}")));
             p.push_str(&format!("(allow file-read-data {re})\n(allow file-write* {re})\n"));
         }
         let private = format!("{home}/{PRIVATE}");
         shut(&mut p, &private, &[&format!("{home}/Library/Caches")]);
         p.push_str(&format!("(deny file-read-data (subpath {}))\n", q(&private)));
+        if access.grok {
+            // Its program, and the owner's sign-in and settings, to read only.
+            p.push_str(&format!("(allow file-read-data (subpath {}))\n", q(&format!("{home}/.grok"))));
+            let own = format!("{}/home", private_dir(home, GROK_WALLED));
+            p.push_str(&format!("(allow file-read-data (subpath {}))\n", q(&own)));
+            for d in GROK_WRITES {
+                // Writable inside, but not to be moved aside.
+                p.push_str(&format!("(allow file-write* (subpath {0}))\n(deny file-write* (literal {0}))\n", q(&format!("{own}/{d}"))));
+            }
+            let (files, approvals) = (format!("{}/{GROK_FILES}$", regex_escape(&own)), format!("{}{GROK_APPROVALS}", regex_escape(&own)));
+            p.push_str(&format!("(allow file-write* (regex #\"^{files}\"))\n(deny file-write* (regex #\"^{approvals}\"))\n"));
+        }
         // Claude Code's main file can name programs too (MCP servers). Claude
         // saves notes to itself there, and carries on when it can't.
         p.push_str(&format!("(deny file-write* (literal {0}))\n(deny file-link (literal {0}))\n", q(&format!("{home}/.claude.json"))));
@@ -581,11 +755,13 @@ pub fn wrap(spec: &LaunchSpec, project: &str, guard: &Guard, read_only: &[String
 }
 
 pub fn wrap_full(spec: &LaunchSpec, project: &str, guard: &Guard, read_only: &[String], can_change: &[String]) -> LaunchSpec {
-    wrap_for(spec, project, guard, read_only, can_change, &Access::default())
+    wrap_for(spec, project, guard, read_only, can_change, &Access::default()).expect("only Grok's needs a folder")
 }
 
-pub fn wrap_for(spec: &LaunchSpec, project: &str, guard: &Guard, read_only: &[String], can_change: &[String], access: &Access) -> LaunchSpec {
+pub fn wrap_for(spec: &LaunchSpec, project: &str, guard: &Guard, read_only: &[String], can_change: &[String], access: &Access) -> std::io::Result<LaunchSpec> {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/var/empty".into());
+    let grok = if access.grok { Some(from_grok_home(spec, &home, GROK_WALLED)?) } else { None };
+    let spec = grok.as_ref().unwrap_or(spec);
     let mut env = spec.env.clone();
     prepare_plan_dir(&home, std::path::Path::new(&spec.command));
     for n in access.added.iter().flatten() {
@@ -606,7 +782,7 @@ pub fn wrap_for(spec: &LaunchSpec, project: &str, guard: &Guard, read_only: &[St
         env.push(("INITIAL_AGENT_MODE".into(), "agent-full-access".into()));
         env.push(("CODEX_CONFIG".into(), codex_config(project)));
     }
-    LaunchSpec { command: SANDBOX_EXEC.into(), args, env_remove: spec.env_remove.clone(), env }
+    Ok(LaunchSpec { command: SANDBOX_EXEC.into(), args, env_remove: spec.env_remove.clone(), env })
 }
 
 #[cfg(test)]
@@ -786,6 +962,7 @@ mod tests {
         assert_eq!(own_names(&acp("npx", &["-y", "opencode-ai", "acp"])), ["opencode"]);
         assert_eq!(own_names(&acp("npx", &["-y", "@qwen-code/qwen-code@0.32.0", "--acp"])), ["qwen"]);
         assert_eq!(own_names(&acp("/opt/x/goose", &["acp"])), ["goose"]);
+        assert!(own_names(&acp(GROK_WALLED, &[])).is_empty(), "the built-in Grok's folder is its own");
         assert_eq!(own_names(&acp("npx", &["-y", "@some/agent@latest", "acp"])), ["agent"]);
         assert_eq!(own_names(&acp("python3", &["/a/my_agent.py"])), ["my_agent"]);
         for bad in ["ssh", "claude", "codex", "gemini", "../..", ".."] {
@@ -880,6 +1057,88 @@ mod tests {
         // Its private folder works, and so does writing once it's allowed to.
         assert!(run(true, "mkdir -p '{r}/Library/Caches/exarca-agents-added/opencode/data'"));
         assert!(run(false, "touch '{r}/proj/new' '{r}/other/new'"));
+    }
+
+    fn grok_start(home: &str, cmd: &[&str]) -> std::process::Output {
+        let spec = LaunchSpec { command: cmd[0].into(), args: cmd[1..].iter().map(|a| a.to_string()).collect(), env_remove: vec![], env: vec![] };
+        let s = from_grok_home(&spec, home, GROK_WALLED).unwrap();
+        std::process::Command::new(s.command).args(s.args).envs(s.env).output().unwrap()
+    }
+
+    /// Grok's own settings can switch its questions off, so the app's are used.
+    #[test]
+    fn grok_starts_with_the_apps_settings_and_the_owners_sign_in() {
+        let home = std::env::temp_dir().join(format!("grok-{}", uuid::Uuid::new_v4()));
+        let h = home.display().to_string();
+        std::fs::create_dir_all(home.join(".grok")).unwrap();
+        for (f, text) in [("auth.json", "me"), ("config.toml", "permission_mode = \"always-approve\""), ("hooks.json", "x")] {
+            std::fs::write(home.join(".grok").join(f), text).unwrap();
+        }
+        let ls = ["/bin/sh", "-c", "cd \"$GROK_HOME\" && echo *.* && cat auth.json config.toml"];
+        let out = String::from_utf8(grok_start(&h, &ls).stdout).unwrap();
+        assert!(out.starts_with("auth.json config.toml\nme") && out.contains("permission_mode = \"ask\"") && !out.contains("always-approve"), "{out}");
+        // Disconnected: the app's copy goes, the owner's sign-in and settings stay.
+        let own = home.join(PRIVATE).join(GROK_WALLED).join("home");
+        forget_grok_sign_in_in(&h).unwrap();
+        let left = std::fs::read_dir(&own).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains("auth")).count();
+        assert!(left == 0 && own.join("config.toml").is_file() && home.join(".grok/auth.json").is_file());
+        assert!(String::from_utf8(grok_start(&h, &ls).stdout).unwrap().contains("\nme"), "connected again");
+        // It may not send its maker the sessions or a copy of the project.
+        for off in ["telemetry = false", "trace_upload = false", "disable_codebase_upload = true", "disable_workspace_teleport = true"] {
+            assert!(out.lines().any(|l| l == off), "{off}");
+        }
+        let env = String::from_utf8(grok_start(&h, &["/usr/bin/env"]).stdout).unwrap();
+        assert!(GROK_NO_UPLOADS.iter().all(|(k, v)| env.lines().any(|l| l == format!("{k}={v}"))), "{env}");
+        // Changed settings are put back, approvals go, and signing out counts.
+        let sessions = home.join(format!("{PRIVATE}/{GROK_WALLED}/home/sessions/p"));
+        std::fs::create_dir_all(&sessions).unwrap();
+        for f in ["permission.toml", "Permission_x.toml", "chat.json"] {
+            std::fs::write(sessions.join(f), "x").unwrap();
+        }
+        std::fs::write(home.join(format!("{PRIVATE}/{GROK_WALLED}/home/config.toml")), "x").unwrap();
+        std::fs::remove_file(home.join(".grok/auth.json")).unwrap();
+        let out = String::from_utf8(grok_start(&h, &ls).stdout).unwrap();
+        assert!(out.starts_with("config.toml\n"), "{out}");
+        assert!(sessions.join("chat.json").exists() && std::fs::read_dir(&sessions).unwrap().count() == 1);
+        assert!(String::from_utf8(grok_start(&h, &["/bin/sh", "-c", "cat \"$GROK_HOME/config.toml\""]).stdout).unwrap().contains("\"ask\""));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// The same wall as the other plans', without their folders.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_walled_grok_keeps_to_its_own_folder() {
+        let home = PretendHome::new();
+        let root = &home.0;
+        let r = root.display().to_string();
+        let own = format!("{PRIVATE}/{GROK_WALLED}/home");
+        let files = [".grok/auth.json", ".grok/config.toml", ".grok/bin/grok", ".claude/a", ".claude.json", ".codex/auth.json", ".gemini/a", &format!("{own}/config.toml"), &format!("{PRIVATE}/{GROK_OPEN}/home/auth.json"), &format!("{PRIVATE}/opencode/a"), "proj/a"];
+        for f in files {
+            std::fs::create_dir_all(root.join(f).parent().unwrap()).unwrap();
+            std::fs::write(root.join(f), "x").unwrap();
+        }
+        for d in GROK_WRITES {
+            std::fs::create_dir_all(root.join(&own).join(d)).unwrap();
+        }
+        let prof = profile_for(&r, &format!("{r}/proj"), &Guard::default(), &[], &[], &Access::for_agent(&crate::model::Provider::Grok, false));
+        let other = profile(&r, &format!("{r}/proj"), &Guard::default());
+        let run = |prof: &str, cmd: &str| std::process::Command::new(SANDBOX_EXEC).args(["-p", prof, "/bin/sh", "-c", cmd]).current_dir(root).output().unwrap().status.success();
+        for ok in ["cat .grok/auth.json .grok/bin/grok", "echo y > proj/a && rm proj/a", "mkdir -p .npm/a .cache/a", &format!("cd '{own}' && echo y > .tmpAb1 && mv .tmpAb1 auth.json && echo y > auth.json.lock && echo y > .new-1 && mkdir sessions/p && echo y > sessions/p/chat.json && echo y > agent-host/a && echo y > logs/a")] {
+            assert!(run(&prof, ok), "refused: {ok}");
+        }
+        let (moved, open) = (format!("{PRIVATE}/{GROK_WALLED}/h2"), format!("{PRIVATE}/{GROK_OPEN}/home"));
+        for no in [
+            "echo y > .grok/config.toml", "echo y > .grok/auth.json", "echo y > .grok/hooks.json", "echo y > .grok/bin/grok", "cat .claude/a", "cat .claude.json", "cat .codex/auth.json", "cat .gemini/a",
+            &format!("echo y > '{own}/config.toml'"), &format!("rm '{own}/config.toml'"), &format!("echo y > '{own}/c' && mv '{own}/c' '{own}/config.toml'"), &format!("mv '{own}' '{moved}'"), &format!("mv '{own}/sessions' '{own}/logs/s'"),
+            &format!("touch '{own}/requirements.toml'"), &format!("touch '{own}/trusted_folders.toml'"), &format!("mkdir '{own}/hooks'"), &format!("mkdir '{own}/plugins'"), &format!("mkdir '{own}/Skills'"),
+            &format!("touch '{own}/sessions/p/permission.toml'"), &format!("echo y > '{own}/sessions/p/b' && mv '{own}/sessions/p/b' '{own}/sessions/p/Permission.toml'"),
+            &format!("cat '{open}/auth.json'"), &format!("touch '{open}/hooks.json'"), &format!("cat '{PRIVATE}/opencode/a'"),
+        ] {
+            assert!(!run(&prof, no), "allowed: {no}");
+        }
+        for no in [format!("cat '{own}/auth.json'"), format!("touch '{own}/x'"), "cat .grok/auth.json".into()] {
+            assert!(!run(&other, &no), "another plan's agent: {no}");
+        }
     }
 
     /// The owner's sign-in reaches the AI's private folder, newest first, and

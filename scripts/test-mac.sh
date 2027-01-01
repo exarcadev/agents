@@ -7,7 +7,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 W="$PWD/target/test-mac"
 mkdir -p "$W/stubs"
-for c in claude codex agy gemini opencode; do
+for c in claude codex agy gemini grok opencode; do
   printf '#!/bin/sh\necho "stub" >&2\nexit 1\n' > "$W/stubs/$c"
   chmod +x "$W/stubs/$c"
 done

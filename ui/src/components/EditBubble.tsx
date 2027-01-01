@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useGrow } from "../grow";
 import { composing } from "../keys";
 import { rectScale } from "../zoom";
 import { micBusy } from "./MicButton";
@@ -11,12 +12,11 @@ export function EditBubble({ text, busy, pressed, onText, onCancel, onSend }: { 
   const whole = useRef<HTMLDivElement>(null);
   // Grows with what you type, and the buttons under it stay in sight. Only
   // the chat scrolls: scrollIntoView would also slide the columns sideways.
+  useGrow(box, [text]);
   useLayoutEffect(() => {
     const el = box.current;
     const list = whole.current?.closest(".messages");
     if (!el || !whole.current || !list) return;
-    el.style.height = "";
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
     const hidden = whole.current.getBoundingClientRect().bottom + 8 - list.getBoundingClientRect().bottom;
     if (hidden > 0) list.scrollTop += hidden / rectScale(whole.current);
   }, [text]);

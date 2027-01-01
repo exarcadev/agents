@@ -87,6 +87,7 @@ pub fn codex_listen_args(model: &str) -> Vec<String> {
 /// Run Codex once in `dir` (holding only the audio copies) and return its
 /// final answer.
 async fn codex_listen(model: &str, dir: &Path, prompt: &str) -> Result<String> {
+    crate::disconnect::require_on(&Provider::Codex)?;
     use tokio::io::AsyncWriteExt;
     let cli = codex_cli().ok_or_else(|| anyhow!("Codex isn't installed (npm install -g @openai/codex)"))?;
     let mut child = tokio::process::Command::new(cli)
@@ -118,6 +119,7 @@ pub(crate) fn goes_to(provider: &Provider) -> &'static str {
         Provider::Codex => "OpenAI",
         Provider::Antigravity => "Google",
         Provider::ClaudeCode => "Anthropic",
+        Provider::Grok => "SpaceXSI",
         _ => "the AI you added",
     }
 }

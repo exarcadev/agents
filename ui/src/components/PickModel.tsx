@@ -3,12 +3,13 @@ import { latestModels, shortName } from "../modelCatalog";
 import { MODEL_SUGGESTIONS } from "../types";
 import { EffortPicker, ModelPicker } from "./ModelPicker";
 
-type Kind = "claudeCode" | "codex" | "antigravity";
+type Kind = "claudeCode" | "codex" | "antigravity" | "grok";
 
 const PROVIDERS: { kind: Kind; label: string }[] = [
   { kind: "claudeCode", label: "Claude" },
   { kind: "codex", label: "ChatGPT" },
   { kind: "antigravity", label: "Gemini plan" },
+  { kind: "grok", label: "Grok" },
 ];
 
 /** "Opus 5.5 · high" for a pick, using the model list's own names. */

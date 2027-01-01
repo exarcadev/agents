@@ -1,26 +1,27 @@
 //! Ask Help, on the "Something not working?" page: for when the lead itself
-//! can't answer. It runs apart from the lead, on the first connected AI that
-//! works, and only talks: no hub tools, an empty folder of its own, every
+//! can't answer. It runs apart from the lead, on the connected AI the owner
+//! picks there and no other, and only talks: no hub tools, an empty folder of its own, every
 //! request to do something refused (see `ask::ask_talking`), and nothing
 //! about the project's work. It gets the app's guide, which AIs are
 //! connected, and recent error messages with keys and personal details out.
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use chrono::{Duration as Days, Utc};
 use serde::{Deserialize, Serialize};
 use regex::Regex;
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use uuid::Uuid;
 
 use crate::hub::Hub;
 use crate::model::*;
 use crate::providers;
 
-/// How long one AI gets before the next is tried.
-const TRY_FOR: Duration = Duration::from_secs(90);
-/// How long they get together, so an answer or "none could" always comes.
-const ALL_FOR: Duration = Duration::from_secs(240);
+/// How long the AI gets to answer.
+const TRY_FOR: Duration = Duration::from_secs(120);
+
+/// An AI that can answer: its name, its model, and its id if the owner added it.
+type Helper = (String, ModelPick, Option<Id>);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,15 +31,15 @@ pub struct HelpTurn {
     pub text: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HelpAnswer {
-    /// The answer; none when no connected AI could give one.
+    /// The answer; none when the AI couldn't give one.
     pub text: Option<String>,
-    /// Which AI answered.
-    pub by: Option<String>,
-    /// The ones that didn't work, and why.
-    pub failed: Vec<String>,
+    /// Which AI was asked.
+    pub by: String,
+    /// Why it couldn't answer.
+    pub failed: Option<String>,
 }
 
 const TALK: &str = "\
@@ -82,57 +83,55 @@ impl Hub {
         if lines.is_empty() { "(none)\n".into() } else { lines.join("\n") + "\n" }
     }
 
-    /// The connected AIs, in the order Help tries them. Ones the owner added
-    /// come last, and one that just failed after those that didn't.
-    fn helpers(&self, connected: &[&str]) -> Vec<(String, ModelPick, Option<Id>)> {
-        let plan = connected.iter().filter_map(|k| {
-            let provider = crate::connect::provider(k)?;
+    /// The AI the owner picked to answer: a plan's kind, such as "codex", or
+    /// the id of one they added. `model` is the model they picked for a plan
+    /// AI; with none the app picks one. An added AI has its own.
+    fn helper(&self, ai: &str, model: Option<&str>) -> Result<Helper> {
+        if let Some(provider) = crate::connect::provider(ai) {
+            if let Some(m) = model.map(str::trim).filter(|m| !m.is_empty()) {
+                // No effort: not every model has one. See `ask_within`.
+                let seat = ModelPick { model: m.to_owned(), effort: None, chat_only: Some(true), provider };
+                return Ok((providers::label(&seat.provider).to_owned(), seat, None));
+            }
             // A lighter Claude is plenty for this.
-            let model = if provider == Provider::ClaudeCode { "sonnet" } else { providers::default_model(&provider)? };
+            let model = if provider == Provider::ClaudeCode { Some("sonnet") } else { providers::default_model(&provider) };
+            let model = model.with_context(|| format!("{} can't answer here", providers::label(&provider)))?;
             let seat = ModelPick { model: self.latest_of(&provider, model), effort: Some("medium".into()), chat_only: Some(true), provider };
-            Some((providers::label(&seat.provider).to_owned(), seat, None))
-        });
-        let mut all: Vec<_> = plan.collect();
-        let hour = Utc::now() - Days::hours(1);
-        let failing: Vec<Provider> = self
-            .list_projects()
-            .unwrap_or_default()
-            .into_iter()
-            .flat_map(|p| self.store().messages_starting(p.id, &["Error: "], hour).unwrap_or_default())
-            .filter(|m| matches!(m.kind, MessageKind::System))
-            .filter_map(|m| named(&m.text).or_else(|| Some(self.agent(m.agent_id?).ok()?.config.provider)))
-            .collect();
-        all.sort_by_key(|(_, s, _)| failing.contains(&s.provider));
-        all.extend(self.other_ais().into_iter().map(|o| (o.name, ModelPick { provider: o.provider, model: o.model, effort: None, chat_only: None }, Some(o.id))));
-        all
+            return Ok((providers::label(&seat.provider).to_owned(), seat, None));
+        }
+        let o = self.other_ais().into_iter().find(|o| o.id.to_string() == ai).context("It isn't connected any more.")?;
+        Ok((o.name, ModelPick { provider: o.provider, model: o.model, effort: None, chat_only: None }, Some(o.id)))
     }
 
-    /// Answer one question on the "Something not working?" page. `history` is
-    /// the chat so far; `on_screen` holds errors the window shows right now.
-    pub async fn help_ask(self: &Arc<Self>, project_id: Option<Id>, history: Vec<HelpTurn>, question: String, on_screen: Vec<String>) -> Result<HelpAnswer> {
+    /// Answer one question on the "Something not working?" page with the AI
+    /// and model the owner picked, and no other. `history` is the chat so far;
+    /// `on_screen` holds errors the window shows right now.
+    pub async fn help_ask(self: &Arc<Self>, ai: String, model: Option<String>, project_id: Option<Id>, history: Vec<HelpTurn>, question: String, on_screen: Vec<String>) -> Result<HelpAnswer> {
+        let helper = self.helper(&ai, model.as_deref())?;
         let found = providers::detect().await;
-        let ready: Vec<&str> = found.iter().filter(|d| d.installed && d.signed_in != Some(false) && d.missing.is_none()).map(|d| d.kind).collect();
-        let state: String = found
-            .iter()
-            .map(|d| {
-                let how = if !d.installed {
-                    "not connected"
-                } else if d.signed_in == Some(false) {
-                    "signed out"
-                } else if d.missing.is_some() {
-                    "setup not finished"
-                } else {
-                    "ready"
-                };
-                format!("- {}: {how}\n", d.label)
-            })
-            .collect();
-        self.help_from(self.helpers(&ready), &state, project_id, history, question, on_screen).await
+        let how = |d: &providers::Detected| {
+            if d.disconnected {
+                "disconnected"
+            } else if !d.installed {
+                "not connected"
+            } else if d.signed_in == Some(false) {
+                "signed out"
+            } else if d.missing.is_some() {
+                "setup not finished"
+            } else {
+                "ready"
+            }
+        };
+        if let Some(d) = found.iter().find(|d| d.kind == ai && how(d) != "ready") {
+            return Ok(HelpAnswer { by: helper.0, failed: Some(format!("It's {}. Look under Connections.", how(d))), text: None });
+        }
+        let state: String = found.iter().map(|d| format!("- {}: {}\n", d.label, how(d))).collect();
+        self.help_from(helper, &state, project_id, history, question, on_screen).await
     }
 
     async fn help_from(
         self: &Arc<Self>,
-        helpers: Vec<(String, ModelPick, Option<Id>)>,
+        (by, seat, added): Helper,
         connections: &str,
         project_id: Option<Id>,
         history: Vec<HelpTurn>,
@@ -142,49 +141,30 @@ impl Hub {
         if question.trim().is_empty() {
             bail!("write what isn't working first");
         }
+        let failed = |by: String, why: String| Ok(HelpAnswer { text: None, by, failed: Some(why) });
+        let key = match added {
+            Some(id) => {
+                // Off this thread: macOS may stop to ask about the Keychain.
+                let hub = self.clone();
+                let key = tokio::task::spawn_blocking(move || hub.saved_key(id));
+                match tokio::time::timeout(TRY_FOR, key).await {
+                    Ok(k) => k.ok().and_then(Result::ok).flatten(),
+                    Err(_) => return failed(by, "Its key wasn't unlocked in time.".into()),
+                }
+            }
+            None => None,
+        };
         let prompt = self.help_prompt(connections, project_id, &history, &question, &on_screen);
-        let mut answer = HelpAnswer::default();
-        let started = Instant::now();
-        for (name, seat, added) in helpers {
-            let left = TRY_FOR.min(ALL_FOR.saturating_sub(started.elapsed()));
-            if left.is_zero() {
-                answer.failed.push(format!("{name}: not tried, the others took too long"));
-                continue;
-            }
-            let key = match added {
-                Some(id) => {
-                    // Off this thread: macOS may stop to ask about the Keychain.
-                    let hub = self.clone();
-                    let key = tokio::task::spawn_blocking(move || hub.saved_key(id));
-                    match tokio::time::timeout(left, key).await {
-                        Ok(k) => k.ok().and_then(Result::ok).flatten(),
-                        Err(_) => {
-                            answer.failed.push(format!("{name}: its key wasn't unlocked in time"));
-                            continue;
-                        }
-                    }
-                }
-                None => None,
-            };
-            let dir = std::env::temp_dir().join(format!("exarca-help-{}", Uuid::new_v4()));
-            std::fs::create_dir_all(&dir)?;
-            let res = crate::ask::ask_talking(&self.http, &seat, key, &dir.display().to_string(), &prompt, left).await;
-            let _ = std::fs::remove_dir_all(&dir);
-            match res {
-                Ok(text) if !text.trim().is_empty() => {
-                    answer.text = Some(text.trim().to_owned());
-                    answer.by = Some(name);
-                    return Ok(answer);
-                }
-                Ok(_) => answer.failed.push(format!("{name}: it gave no answer")),
-                Err(e) => {
-                    // There's no chat with it here to send a message in.
-                    let why = format!("{e:#}").replace(" Send it a message to start it again.", "");
-                    answer.failed.push(format!("{name}: {}", clean(&why)));
-                }
-            }
+        let dir = std::env::temp_dir().join(format!("exarca-help-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir)?;
+        let res = crate::ask::ask_talking(&self.http, &seat, key, &dir.display().to_string(), &prompt, TRY_FOR).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        match res {
+            Ok(text) if !text.trim().is_empty() => Ok(HelpAnswer { text: Some(text.trim().to_owned()), by, failed: None }),
+            Ok(_) => failed(by, "It gave no answer.".into()),
+            // There's no chat with it here to send a message in.
+            Err(e) => failed(by, clean(&format!("{e:#}").replace(" Send it a message to start it again.", ""))),
         }
-        Ok(answer)
     }
 
     fn help_prompt(&self, connections: &str, project_id: Option<Id>, history: &[HelpTurn], question: &str, on_screen: &[String]) -> String {
@@ -227,7 +207,7 @@ impl Hub {
 
 /// The plan AI an error names. The agent may be on another one by now.
 fn named(error: &str) -> Option<Provider> {
-    [Provider::ClaudeCode, Provider::Codex, Provider::Antigravity].into_iter().find(|p| error.contains(providers::label(p)))
+    [Provider::ClaudeCode, Provider::Codex, Provider::Antigravity, Provider::Grok].into_iter().find(|p| error.contains(providers::label(p)))
 }
 
 fn ago(at: chrono::DateTime<Utc>) -> String {
@@ -390,50 +370,53 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_ai_that_just_failed_is_tried_last() -> Result<()> {
+    async fn an_error_stays_with_the_ai_it_was_about() -> Result<()> {
         let (hub, lead) = hub_with_lead().await?;
-        let names = |hub: &Hub| hub.helpers(&["claudeCode", "codex"]).into_iter().map(|h| h.0).collect::<Vec<_>>();
-        assert_eq!(names(&hub), ["Claude Code", "Codex"]);
         hub.system(&lead, "Error: Claude Code needs you to sign in again.");
-        assert_eq!(names(&hub), ["Codex", "Claude Code"]);
-        // The error stays Claude's once the lead has moved to Codex, however
-        // much has happened since.
+        // Also once the lead has moved to Codex.
         let mut config = lead.config.clone();
         config.provider = Provider::Codex;
         hub.update_agent(lead.id, "Lead".into(), config).await?;
-        for _ in 0..450 {
-            hub.system(&lead, "Just a status line");
-        }
-        assert_eq!(names(&hub), ["Codex", "Claude Code"]);
         assert!(hub.recent_errors(None).contains("the lead on Claude Code: "));
-        // With nothing connected there's no answer, and no error either.
-        let a = hub.help_from(vec![], "", None, vec![], "Why?".into(), vec![]).await?;
-        assert!(a.text.is_none() && a.failed.is_empty());
         Ok(())
     }
 
-    /// The first AI can't start; the next one answers.
+    #[tokio::test]
+    async fn the_picked_ai_answers_and_no_other() -> Result<()> {
+        let (hub, _) = hub_with_lead().await?;
+        for (kind, name) in [("claudeCode", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity"), ("grok", "Grok Build")] {
+            let (by, seat, added) = hub.helper(kind, None)?;
+            assert!(by == name && Some(&seat.provider) == crate::connect::provider(kind).as_ref() && added.is_none());
+        }
+        // A picked model is used as it is; blank is the app's pick.
+        assert_eq!(hub.helper("codex", Some("gpt-x"))?.1.model, "gpt-x");
+        assert_eq!(hub.helper("codex", Some(" "))?.1, hub.helper("codex", None)?.1);
+        // One that's gone is said, not replaced.
+        for gone in ["", &Uuid::new_v4().to_string()] {
+            assert!(hub.help_ask(gone.into(), None, None, vec![], "Why?".into(), vec![]).await.is_err());
+        }
+        Ok(())
+    }
+
     #[cfg(target_os = "linux")]
     #[tokio::test(flavor = "multi_thread")]
-    async fn help_moves_on_to_an_ai_that_works() -> Result<()> {
+    async fn help_answers_or_says_why_not() -> Result<()> {
         let (hub, lead) = hub_with_lead().await?;
-        let ai = |command: &str, args: Vec<String>| ModelPick {
-            provider: Provider::CustomAcp { command: command.into(), args },
-            model: String::new(),
-            effort: None,
-            chat_only: None,
+        let ai = |name: &str, command: &str, args: Vec<String>| {
+            let seat = ModelPick { provider: Provider::CustomAcp { command: command.into(), args }, model: String::new(), effort: None, chat_only: None };
+            (name.to_owned(), seat, None)
         };
         let standin = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/standins/agent.py");
-        let list = vec![("Broken".into(), ai("no-such-program", vec![]), None), ("Works".into(), ai("python3", vec![standin.into()]), None)];
+        let works = || ai("Works", "python3", vec![standin.into()]);
         let before = hub.project(lead.project_id)?.settings;
-        let a = hub.help_from(list, "", Some(lead.project_id), vec![], "Why no answer?".into(), vec![]).await?;
-        assert!(a.text.is_some_and(|t| t.starts_with("done: ")) && a.by.as_deref() == Some("Works"));
-        assert!(a.failed.len() == 1 && a.failed[0].starts_with("Broken: "), "{:?}", a.failed);
+        let a = hub.help_from(works(), "", Some(lead.project_id), vec![], "Why no answer?".into(), vec![]).await?;
+        assert!(a.text.is_some_and(|t| t.starts_with("done: ")) && a.by == "Works" && a.failed.is_none());
+        let a = hub.help_from(ai("Broken", "no-such-program", vec![]), "", None, vec![], "Why?".into(), vec![]).await?;
+        assert!(a.text.is_none() && a.by == "Broken" && a.failed.is_some());
         assert_eq!(hub.project(lead.project_id)?.settings, before);
         // One that stops halfway says so, without advice that fits only a chat.
-        let crash = vec![("Works".into(), ai("python3", vec![standin.into()]), None)];
-        let a = hub.help_from(crash, "", None, vec![], "DO:crash".into(), vec![]).await?;
-        assert_eq!(a.failed, ["Works: It stopped unexpectedly."]);
+        let a = hub.help_from(works(), "", None, vec![], "DO:crash".into(), vec![]).await?;
+        assert_eq!(a.failed.as_deref(), Some("It stopped unexpectedly."));
         assert_eq!(hub.list_messages(lead.project_id, 100)?.iter().filter(|m| m.kind == MessageKind::User).count(), 0);
         Ok(())
     }

@@ -40,7 +40,7 @@ interface Shared {
 
 /** The AIs you have, in the names people know, and the ways to add one. */
 function YourAis({ connections, onConnect, onEdit }: { connections: Connections; onConnect: () => void; onEdit: (ai: OtherAi | "new") => void }) {
-  const { found, others, awake } = connections;
+  const { found, others, awake, setDisconnecting } = connections;
   return (
     <>
       <h3>Your AIs</h3>
@@ -52,7 +52,12 @@ function YourAis({ connections, onConnect, onEdit }: { connections: Connections;
             name={ABOUT[d.kind].name}
             control={
               ready(d) ? (
-                <span className="connect-ok small">✓ Connected</span>
+                <span className="row">
+                  <span className="connect-ok small">✓ Connected</span>
+                  <button className="ghost small" aria-label={`Disconnect ${ABOUT[d.kind].name}`} onClick={() => setDisconnecting(d)}>
+                    Disconnect
+                  </button>
+                </span>
               ) : (
                 <button className="ghost small" aria-label={`Connect ${ABOUT[d.kind].name}`} onClick={onConnect}>
                   Connect
@@ -301,7 +306,7 @@ export function ProjectSettings(props: Shared & { project: Project; onSave: (s: 
     ? "With your whole Mac open, agents are told to ask before deleting or sending, whatever you choose here."
     : approvals.full
       ? "Agents delete, publish and send files without asking you."
-      : `Agents stop for your OK before anything risky.${allowed.length ? ` Allowed without asking: ${allowed.map((a) => a.name.toLowerCase()).join(", ").replace(/google or openai/, "Google or OpenAI").replace("this mac", "this Mac")}.` : ""}`;
+      : `Agents stop for your OK before commands the app knows are risky.${allowed.length ? ` Allowed without asking: ${allowed.map((a) => a.name.toLowerCase()).join(", ").replace(/google or openai/, "Google or OpenAI").replace("this mac", "this Mac")}.` : ""}`;
   const guards = [...(rules.protected ?? []), ...(rules.hidden ?? []), ...(locked?.flat() ?? [])];
   const removeGuard = (i: number) => {
     const path = guards[i];

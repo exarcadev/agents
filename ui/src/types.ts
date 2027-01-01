@@ -4,10 +4,11 @@ export type Provider =
   | { kind: "claudeCode" }
   | { kind: "codex" }
   | { kind: "antigravity" }
+  | { kind: "grok" }
   | { kind: "customAcp"; command: string; args: string[] }
   | { kind: "openAiCompatible"; baseUrl: string; apiKeyEnv?: string | null };
 
-/** An AI the owner added next to the three plans. The key is never sent here. */
+/** An AI the owner added next to the plans. The key is never sent here. */
 export interface OtherAi {
   id: string;
   name: string;
@@ -228,13 +229,15 @@ export interface NotePage {
 }
 
 export interface Detected {
-  kind: "claudeCode" | "codex" | "antigravity";
+  kind: "claudeCode" | "codex" | "antigravity" | "grok";
   label: string;
   plan: string;
   installed: boolean;
   version: string | null;
   signedIn: boolean | null;
   missing: string | null;
+  /** You disconnected it here; nothing else was asked about it. */
+  disconnected?: boolean;
 }
 
 /** A newer connector than the one in use (see connectors.rs). */
@@ -274,6 +277,7 @@ export const PROVIDER_LABELS: Record<Provider["kind"], string> = {
   claudeCode: "Claude Code (Claude plan)",
   codex: "Codex (ChatGPT plan)",
   antigravity: "Antigravity (Google AI plan)",
+  grok: "Grok Build (Grok plan)",
   customAcp: "Other ACP agent",
   openAiCompatible: "OpenAI-compatible endpoint (free/local models)",
 };
@@ -314,6 +318,12 @@ export const MODEL_SUGGESTIONS: Partial<Record<Provider["kind"], ModelChoice[]>>
     { id: "claude-opus-5-5", label: "Claude Opus 5.5 (Claude and GPT quota)" },
     { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (Claude and GPT quota)" },
   ],
+  // From Grok Build 2.0.31's help pages (2026-12-31); it lists what your plan has.
+  grok: [
+    { id: "grok-4.7", label: "Grok 4.7" },
+    { id: "grok-4.6", label: "Grok 4.6" },
+    { id: "grok-4.5", label: "Grok 4.5" },
+  ],
 };
 
 // Effort levels each agent offers. Some models offer fewer; the app tells you
@@ -322,6 +332,7 @@ export const EFFORT_LEVELS: Partial<Record<Provider["kind"], string[]>> = {
   claudeCode: ["low", "medium", "high", "xhigh", "max"],
   codex: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
   antigravity: ["low", "medium", "high", "xhigh"],
+  grok: ["low", "medium", "high", "xhigh"],
 };
 
 export interface ResearchStatus {

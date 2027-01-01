@@ -34,6 +34,7 @@ pub fn kind_key(p: &Provider) -> Option<&'static str> {
         Provider::ClaudeCode => Some("claudeCode"),
         Provider::Codex => Some("codex"),
         Provider::Antigravity => Some("antigravity"),
+        Provider::Grok => Some("grok"),
         _ => None,
     }
 }
@@ -77,15 +78,20 @@ pub fn newer_in_family(id: &str, list: &[ModelChoice]) -> Option<String> {
 
 /// Ask a CLI for its model list (session/new lists them as config options).
 pub async fn list_models(provider: &Provider) -> Result<Vec<ModelChoice>> {
-    list_models_of(providers::launch_spec(provider).ok_or_else(|| anyhow!("no model list for this provider"))?).await
+    list_models_of(provider, providers::launch_spec(provider).ok_or_else(|| anyhow!("no model list for this provider"))?).await
 }
 
-pub(crate) async fn list_models_of(mut spec: providers::LaunchSpec) -> Result<Vec<ModelChoice>> {
+pub(crate) async fn list_models_of(provider: &Provider, mut spec: providers::LaunchSpec) -> Result<Vec<ModelChoice>> {
+    // Its connector may have been downloading since it was asked for.
+    crate::disconnect::require_on(provider)?;
     let cwd = std::env::temp_dir().display().to_string();
     // The connectors come from npm's cache, which agents can write to: they
     // only ever run behind the wall.
     if crate::sandbox::available() {
-        spec = crate::sandbox::wrap(&spec, &cwd, &crate::protect::Guard::default(), &[]);
+        let access = crate::sandbox::Access::for_agent(provider, false);
+        spec = crate::sandbox::wrap_for(&spec, &cwd, &crate::protect::Guard::default(), &[], &[], &access)?;
+    } else {
+        spec = crate::sandbox::unwalled(spec, provider)?;
     }
     let (tx, mut rx) = mpsc::unbounded_channel();
     let conn = AcpConnection::spawn(&spec, &cwd, tx)?;
@@ -108,7 +114,10 @@ pub(crate) async fn list_models_of(mut spec: providers::LaunchSpec) -> Result<Ve
         let (_, info) = conn.new_session_full(&cwd, &[]).await?;
         Ok::<Value, anyhow::Error>(info)
     };
-    let info = tokio::time::timeout(Duration::from_secs(60), run).await;
+    let info = tokio::select! {
+        r = tokio::time::timeout(Duration::from_secs(60), run) => r,
+        e = crate::disconnect::until_off(provider) => Ok(Err(e)),
+    };
     conn.kill().await;
     drain.abort();
     let info = info.map_err(|_| anyhow!("timed out"))??;
@@ -143,8 +152,16 @@ pub(crate) async fn list_models_of(mut spec: providers::LaunchSpec) -> Result<Ve
 }
 
 impl Hub {
-    pub fn model_catalog(&self) -> Catalog {
+    /// With the lists of disconnected AIs, for when they're back.
+    fn saved_catalog(&self) -> Catalog {
         self.store().get_setting(CATALOG_KEY).ok().flatten().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    /// What each AI you use lists.
+    pub fn model_catalog(&self) -> Catalog {
+        let mut all = self.saved_catalog();
+        all.retain(|k, _| !crate::disconnect::is_off(k));
+        all
     }
 
     pub fn auto_upgrade_models(&self) -> bool {
@@ -202,12 +219,12 @@ impl Hub {
     /// lead uses one that is. `ready` holds the connected
     /// kinds; with none, the defaults stay.
     pub fn use_connected(&self, id: Id, ready: &[&str]) -> Result<()> {
-        let is_ready = |p: &Provider| kind_key(p).is_some_and(|k| ready.contains(&k));
+        let is_ready = |p: &Provider| kind_key(p).is_some_and(|k| ready.contains(&k) && !crate::disconnect::is_off(k));
         let p = self.project(id)?;
         let mut s = p.settings;
         let before = s.lead.clone();
         if !is_ready(&s.lead.provider) {
-            let Some(provider) = ready.iter().find_map(|k| crate::connect::provider(k)) else { return Ok(()) };
+            let Some(provider) = ready.iter().filter(|k| !crate::disconnect::is_off(k)).find_map(|k| crate::connect::provider(k)) else { return Ok(()) };
             let Some(model) = providers::default_model(&provider) else { return Ok(()) };
             s.lead.model = self.latest_of(&provider, model);
             s.lead.provider = provider;
@@ -223,6 +240,7 @@ impl Hub {
         // Side by side: a slow download for one doesn't hold up the others.
         let read = |p: Provider| async move {
             let k = kind_key(&p)?;
+            crate::disconnect::require_on(&p).ok()?;
             providers::launch_spec(&p)?;
             let list = async {
                 crate::connect::connector_ready(&p).await?;
@@ -230,21 +248,22 @@ impl Hub {
             };
             list.await.map_err(|e| tracing::info!("model list for {k}: {e:#}")).ok().map(|l| (k, l))
         };
-        let (a, b, c) = tokio::join!(read(Provider::ClaudeCode), read(Provider::Codex), read(Provider::Antigravity));
-        self.keep_models([a, b, c].into_iter().flatten())
+        let (a, b, c, d) = tokio::join!(read(Provider::ClaudeCode), read(Provider::Codex), read(Provider::Antigravity), read(Provider::Grok));
+        self.keep_models([a, b, c, d].into_iter().flatten())
     }
 
     /// Save fresh model lists, then upgrade or offer upgrades.
     pub(crate) fn keep_models(self: &Arc<Self>, lists: impl IntoIterator<Item = (&'static str, Vec<ModelChoice>)>) -> Catalog {
-        let mut cat = self.model_catalog();
-        cat.extend(lists.into_iter().map(|(k, l)| (k.to_owned(), l)));
+        let mut cat = self.saved_catalog();
+        // One may have been disconnected while its list was read.
+        cat.extend(lists.into_iter().filter(|(k, _)| !crate::disconnect::is_off(k)).map(|(k, l)| (k.to_owned(), l)));
         let _ = self.store().set_setting(CATALOG_KEY, &serde_json::to_string(&cat).unwrap_or_default());
         self.load_model_labels();
         // "opus" may be a newer version now.
         self.relabel_agents(false);
         self.upgrade_between_runs();
         self.emit(crate::hub::HubEvent::Changed { project_id: None });
-        cat
+        self.model_catalog()
     }
 
     /// Agents on an older version of a model family, per project not in a
@@ -453,6 +472,8 @@ mod connected_tests {
         assert_eq!(picks(&["codex"])?, Codex);
         assert_eq!(picks(&["codex", "antigravity"])?, Codex);
         assert_eq!(picks(&["claudeCode", "antigravity"])?, ClaudeCode);
+        assert_eq!(picks(&["antigravity", "grok"])?, Antigravity);
+        assert_eq!(picks(&["grok"])?, Grok);
         Ok(())
     }
 }

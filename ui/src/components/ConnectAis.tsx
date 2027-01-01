@@ -7,12 +7,14 @@ export const ABOUT: Record<Kind, { name: string; company: string; plan: string; 
   claudeCode: { name: "Claude", company: "Anthropic", plan: "Needs a paid Claude plan.", size: "about 1 GB" },
   codex: { name: "ChatGPT", company: "OpenAI", plan: "Uses your ChatGPT plan.", size: "about 1 GB" },
   antigravity: { name: "Gemini", company: "Google", plan: "Uses your Google account.", size: "about 300 MB" },
+  grok: { name: "Grok", company: "SpaceXSI", plan: "Uses your Grok account.", size: "about 700 MB" },
 };
 
 /** What pressing Connect will do, said before it's pressed. */
 function plan(d: Detected): string {
   const { company, size } = ABOUT[d.kind];
   const gets = [!d.installed && `${d.label} from ${company} (${size})`, d.missing && "Node.js, which it runs on"].filter(Boolean).join(" and ");
+  if (d.disconnected && d.installed && !d.missing) return "You disconnected it.";
   if (d.installed && d.signedIn !== false) return `Installs ${gets}.`;
   return gets ? `Installs ${gets}, then opens ${company}'s sign-in page.` : `Opens ${company}'s sign-in page.`;
 }
@@ -26,7 +28,7 @@ function step(d: Detected, p: ConnectProgress): string {
     case "connector":
       return "Getting it ready for this app. This can take a few minutes.";
     case "signIn":
-      return `Sign in on the ${ABOUT[d.kind].company} page in your browser, then come back here.`;
+      return `Sign in on the ${ABOUT[d.kind].company} page in your browser, with the account you want to use, then come back here.`;
     case "done":
       return "Checking…";
   }
@@ -34,12 +36,12 @@ function step(d: Detected, p: ConnectProgress): string {
 
 /** Connect your AIs: one button each, from nothing to ready. */
 export function ConnectAis({ connections, welcome, onClose }: { connections: Connections; welcome: boolean; onClose: () => void }) {
-  const { found, progress, connect, cancel, useTerminal } = connections;
-  useEscape(onClose);
+  const { found, progress, connect, cancel, useTerminal, disconnecting, setDisconnecting } = connections;
+  useEscape(disconnecting ? null : onClose);
   const some = !!found?.some(ready);
   const busy = Object.values(progress).some((p) => p?.running);
   return (
-    <div className="modal-backdrop" {...closeBeside(onClose)}>
+    <div className={disconnecting ? "modal-backdrop covered" : "modal-backdrop"} {...closeBeside(onClose)}>
       <div className="modal connect-ais" role="dialog" aria-label="Connect your AIs" onClick={(e) => e.stopPropagation()}>
         <h2>{welcome ? "Welcome. Connect your AIs" : "Connect your AIs"}</h2>
         <p className="muted">Use the plans you already have. One is enough to start.</p>
@@ -67,9 +69,14 @@ export function ConnectAis({ connections, welcome, onClose }: { connections: Con
                   )}
                 </div>
                 {ok ? (
-                  <span className="connect-ok" aria-label={`${about.name} is connected`}>
-                    ✓ Connected
-                  </span>
+                  <>
+                    <span className="connect-ok" aria-label={`${about.name} is connected`}>
+                      ✓ Connected
+                    </span>
+                    <button className="ghost small" aria-label={`Disconnect ${about.name}`} onClick={() => setDisconnecting(d)}>
+                      Disconnect
+                    </button>
+                  </>
                 ) : running ? (
                   <>
                     <span className="connect-spin" aria-hidden="true" />

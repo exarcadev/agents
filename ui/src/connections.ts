@@ -7,7 +7,7 @@ export type Kind = Detected["kind"];
 
 const ON_THIS_MAC = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
 
-export const ready = (d: Detected) => d.installed && d.signedIn !== false && !d.missing;
+export const ready = (d: Detected) => !d.disconnected && d.installed && d.signedIn !== false && !d.missing;
 
 /** The official AIs on this computer, and connecting them. Everything updates
  *  by itself: while something is being set up, after a step in Terminal, and
@@ -168,6 +168,8 @@ export function useConnections(onError: (e: string) => void) {
     setWatch({ kind, until: Date.now() + 15 * 60_000 });
     api.openInTerminal(kind, step).catch((e) => onError(String(e)));
   };
+  /** The AI you are asked about disconnecting. */
+  const [disconnecting, setDisconnecting] = useState<Detected | null>(null);
   const recheck = () => {
     setChecking(true);
     // Also re-read each CLI's model list, so new versions appear.
@@ -176,7 +178,7 @@ export function useConnections(onError: (e: string) => void) {
     lookAwake();
     lookAfresh().finally(() => setChecking(false));
   };
-  return { found, progress, checking, recheck, connect, cancel, useTerminal, updates, updating, update, others, setOthers, awake };
+  return { found, progress, checking, recheck, lookAfresh, disconnecting, setDisconnecting, connect, cancel, useTerminal, updates, updating, update, others, setOthers, awake };
 }
 
 export type Connections = ReturnType<typeof useConnections>;

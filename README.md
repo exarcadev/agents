@@ -15,7 +15,7 @@ A personal desktop app for running a team of AI agents from different providers 
 
 Ask the lead in its chat: what a card means, why an agent is waiting, what to press next. It looks the answer up in the app's built-in guide, only when you ask, and asking never starts or changes a run. The macOS **Help** menu has a short Quick Guide you can read without a project or an AI, next to the Keyboard Shortcuts.
 
-**Help → Something Not Working?** opens a page of written fixes that needs no AI or project: signing in, usage limits, a lead that doesn't answer, being offline and so on. Under them, **Ask Help** answers with the first connected AI that works, apart from the lead, so it can help when the lead can't. It only talks: it isn't given your project or the app's tools, and anything it asks to do is refused. It gets the app's guide, which AIs are connected and recent error messages, with keys, email addresses, folder paths and your user name taken out; your own question is sent as you typed it. AIs you added are asked last.
+**Ask Help**, at the bottom of the sidebar (or **Help → Something Not Working?**), opens a page of written fixes that needs no AI or project: signing in, usage limits, a lead that doesn't answer, being offline and so on. Under them you can ask an AI, apart from the lead, so it can help when the lead can't. You pick which connected AI answers under **Who answers**, and its model beside it (**Automatic** uses Sonnet for Claude and the app's usual model for the others), and your question goes to that one only: if it can't answer, the page says so and you can pick another. It only talks: it isn't given your project or the app's tools, and anything it asks to do is refused. It gets the app's guide, which AIs are connected and recent error messages, with keys, email addresses, folder paths and your user name taken out; your own question is sent as you typed it. The chat so far goes along with each question, also after you pick another AI.
 
 ### Settings (⚙)
 
@@ -26,7 +26,7 @@ The main page has your connected AIs, **When agents ask you**, **What agents can
 - **Final check**: the model the lead chose in its plan, unless you pick one.
 - What agents may do without asking, the About me note, your own rules, more folders to read or change, and upkeep.
 
-Risky actions (deleting, sending things off the Mac) ask first, as cards in the column of the agent that asked, until you allow them for the project or choose full access.
+Actions the app recognises as risky (deleting, sending things off the Mac) ask first, as cards in the column of the agent that asked, until you allow them for the project or choose full access.
 
 ### Notes
 
@@ -56,7 +56,7 @@ The list only has sites whose terms and robots.txt don't rule out automated read
 
 ### Model scores
 
-Once a day the app fetches benchmark scores into `team-vault/Model scores.md` in every project, so leads choose models from current numbers rather than from what they remember from training. It lists only the models your connected Claude Code, Codex and Antigravity offer.
+Once a day the app fetches benchmark scores into `team-vault/Model scores.md` in every project, so leads choose models from current numbers rather than from what they remember from training. It lists only the models your connected Claude Code, Codex, Antigravity and Grok Build offer.
 
 - [Artificial Analysis](https://artificialanalysis.ai/) free data API: intelligence, coding and agentic indexes, price and speed. Needs your own free key, pasted in ⚙ under **Model scores** and kept in the Mac's Keychain; no key comes with the app. Its terms make the free data for your own internal use, with credit: don't publish the table or pass it on. Removing the key removes the scores fetched with it; numbers a lead quoted in its own text stay until the research is next done.
 - [Vals.ai](https://www.vals.ai/benchmarks) public benchmark pages: the Vals Index, Terminal-Bench, SWE-bench, Vibe Code Bench, ProgramBench, GPQA, MMMU, and the finance and legal indexes.
@@ -68,44 +68,48 @@ The lead reads the note before splitting the work, and each part's `why` cites t
 
 The **Usage** pill in the header shows your tightest plan limit, and clicking it opens a breakdown:
 
-- **Plans.** 5-hour and weekly limits for all three, read from the official tools with your existing sign-ins, with no model turns and no API keys:
+- **Plans.** 5-hour and weekly limits for Claude, Codex and Antigravity, and Grok's weekly or monthly limit, read from the official tools with your existing sign-ins, with no model turns and no API keys:
   - Claude Code: the `get_usage` request of Claude Code's SDK protocol.
   - Codex: Codex's own session logs (`~/.codex/sessions`), as of your last Codex turn.
   - Antigravity: `agy usage --json` (Antigravity 1.5.22 or newer), with Gemini and Claude/GPT counted separately.
+  - Grok Build: `grok usage --json`, or where that can't tell yet, the request its own `/usage` screen makes (Grok Build 1.0.122 or newer). When Grok doesn't say how much is used, the card says so and links to your Grok account.
 
-  Claude and Antigravity are checked at most once a minute.
+  Claude and Antigravity are checked at most once a minute, Grok every two minutes.
 - **Each agent.** Turns today and in total, tokens in and out, how full its context window is, and the cost the agent reports. These come from ACP `usage_update` messages and token counts at the end of each turn, when the agent sends them. Each agent's panel shows the same numbers in one line.
 
 Agents that run on a plan draw cost from that plan; they aren't billed separately.
 
 ### Connecting agents
 
-Exarca Agents uses the official tools you already sign in to with your plans, with no API keys. The first time it opens with none of them ready, the app shows **Connect your AIs**: one button each. It runs the company's own installer, then its own sign-in page in your browser, and turns to **Connected** by itself. **Connections** (bottom left) shows the same any time. One is enough; a new project picks its lead and final check from the ones you have:
+Exarca Agents uses the official tools you already sign in to with your plans, with no API keys. The first time it opens with none of them ready, the app shows **Connect your AIs**: one button each. It runs the company's own installer, then its own sign-in page in your browser, and turns to **Connected** by itself. **Connections** (bottom left) shows the same any time. One is enough; a new project picks its lead and final check from the ones you have. **Disconnect**, next to each one, makes the app stop using it: a run it has a part in stops, and your projects and chats stay. To use another account, tick the box that also signs out (this signs the tool out on the whole Mac, in Terminal too), then press Connect. The ones you can connect:
 
 - Claude Code (Claude plan) through `claude-agent-acp`
 - Codex (ChatGPT plan) through `codex-acp`
 - Antigravity (Google AI plan) through `agy acp`
+- Grok Build (Grok plan) through `grok agent stdio`
+
+Any of them can be the lead, do parts, make the final check and use the shared notes. Grok Build starts from a folder of the app's with the app's own settings and a copy of your sign-in, because the settings in `~/.grok` can let it delete files without asking. Your own Grok Build keeps its settings; the two can sign each other out if the sign-in changes when it's renewed. The models it lists depend on your Grok plan.
 
 The connectors for Claude Code and Codex come from npm, at the version this release was tested with (`crates/hub-core/src/connectors.rs`; raise it for a release), so an older copy already on your Mac isn't used. When a newer one is out, an Update button shows under Connections. The app first checks that it starts and lists its models, and otherwise keeps the old one.
 
 The connectors need Node.js. If your Mac has none (or one too old for Claude's), the app gets the official build from nodejs.org, checks it against a checksum built into the app, and keeps it in its own data folder. Nothing else on the Mac uses it, and agents can't change it. Your own Node.js is used when you have one that's new enough; with one older than 22, Claude's agents run on the app's, also for commands in your project.
 
-**+ Add an AI**, in ⚙ or under Connections, adds others in one of three ways: an agent installed on your Mac (tested with OpenCode and Grok Build; others that speak [ACP](https://agentclientprotocol.com) may work), a service with an API key (OpenRouter, or any OpenAI-compatible address), or a free model on this Mac (Ollama, LM Studio). Agents can read the project; the other two only chat. Exarca Agents tests it with one short question, and from then on the lead can give it parts by its name.
+**+ Add an AI**, in ⚙ or under Connections, adds others in one of three ways: an agent installed on your Mac (tested with OpenCode; others that speak [ACP](https://agentclientprotocol.com) may work), a service with an API key (OpenRouter, or any OpenAI-compatible address), or a free model on this Mac (Ollama, LM Studio). Agents can read the project; the other two only chat. Exarca Agents tests it with one short question, and from then on the lead can give it parts by its name.
 
 Added AIs are **read-only** unless you turn that off in a project's ⚙ (Advanced, Agents). The hub refuses their changes, and on a Mac the wall does too, so it holds for agents that write files without asking. With it off, an added agent may still skip questions that its own settings allow. They run in the wall even in a project where agents can use your whole Mac, can read their own settings and sign-in but not change them, can't read the other tools', and never see the About me note while that's on. A key, if one is needed, is kept in the Mac's Keychain, not in projects or the app's database, and is sent only to the address it was saved for. (Keys saved by older versions move there the first time the app starts.)
 
-An added agent writes to a private folder instead of its usual ones, so it can't plant something that your own copy of it would run later. Some, such as OpenCode and Grok, get a copy of your sign-in there. If a sign-in changes each time it's renewed, the app's copy and yours can sign each other out; keys don't have that problem. Another agent that has to write in its usual folders may not start.
+An added agent writes to a private folder instead of its usual ones, so it can't plant something that your own copy of it would run later. Some, such as OpenCode, get a copy of your sign-in there. If a sign-in changes each time it's renewed, the app's copy and yours can sign each other out; keys don't have that problem. Another agent that has to write in its usual folders may not start.
 
 The lead picks each agent's model and writes its task. You can still change any agent's model and effort in its settings, and whether it can work in the project or only read it (added AIs only read, unless you allowed more).
 
 ### When agents ask you
 
-Inside the wall agents build, run and edit freely. They ask before deleting files, before sending anything off the Mac (git push, publishing, uploads) and before sending a sound file to Google or OpenAI to be listened to. Each card offers **Allow once**, **Allow … for this project** and a no. Per project, ⚙ → **When agents ask you** has:
+Inside the wall agents build, run and edit freely. They ask before commands that delete files, push code, publish or upload, and before sending a sound file to Google or OpenAI to be listened to. The app recognises such commands from a list, so it can miss one. Each card offers **Allow once**, **Allow … for this project** and a no. Per project, ⚙ → **When agents ask you** has:
 
 - **Before risky things** (the default), with a switch under Advanced for each kind of thing you allowed for the project.
 - **Never (full access)**: agents go ahead without asking. The wall and the read-only rule stay as they are, and deleting something online still asks.
 
-No agent can open or control other apps from inside the wall, asked for or not. Scripts and apps among the results are shown in Finder instead of opened. Codex can't ask from inside the wall, so it is refused these until you allow them. The app sees what an agent asks for and the tools it provides itself; an agent that opens a sound file with its own built-in reader, without asking, isn't caught.
+No agent can open or control other apps from inside the wall, asked for or not. Scripts and apps among the results are shown in Finder instead of opened. Codex can't ask from inside the wall, so the commands on its list are refused until you allow them. The app sees what an agent asks for and the tools it provides itself; an agent that opens a sound file with its own built-in reader, without asking, isn't caught.
 
 ### What agents can use
 
@@ -119,7 +123,7 @@ A project folder you open again starts on the first, asking, with no extra folde
 ```
 React UI  <-- Tauri events/commands -->  Rust core (hub-core)
                                            |-- SQLite: projects, agents, every message
-                                           |-- ACP client --> claude-agent-acp / codex-acp / agy acp / custom
+                                           |-- ACP client --> claude-agent-acp / codex-acp / agy acp / grok / custom
                                            |-- OpenAI-compatible chat loop (free/local models)
                                            '-- team bus (localhost HTTP) <-- exarca-agents --hub-bus (MCP server given to each agent)
 ```
@@ -145,6 +149,7 @@ Install and sign in to the agents you want. The app can do this for you (**Conne
 claude            # Claude Code: sign in with your Claude plan, then quit
 codex login       # Codex: sign in with ChatGPT
 agy login         # Antigravity: sign in with Google
+grok login        # Grok Build: sign in with your Grok account
 ```
 
 Then, in this folder:
@@ -173,6 +178,7 @@ Every message box has a mic button (except when you edit a message you already s
 - **Claude**: since 15 June 2026, Claude Code run from another app draws on your plan's monthly Agent SDK credit, not your chat limits. Do not set `ANTHROPIC_API_KEY`; the hub removes it when starting Claude so it cannot bill the API by accident.
 - **Codex**: Sign in with ChatGPT is allowed for local, personal apps and counts against your ChatGPT plan's limits.
 - **Antigravity**: Google's terms allow wrapping `agy` over ACP; they forbid using it as a raw model behind another agent loop. The hub only runs it as a whole agent.
+- **Grok Build**: SpaceXSI offers `grok agent stdio` for use from other apps. It counts against your Grok plan; the app removes `XAI_API_KEY` so a paid key isn't billed by accident, and turns off Grok's usage reports and its uploads of sessions and whole repositories for the agents it starts. What an agent reads for its work still goes to its AI, as with the others.
 - **Free models**: hosted free tiers may train on what you send. Keep the read-only rule on for them, and keep private projects off them.
 - **The final check and the project report** each start a short session with their model, so they use the same plan allowances as above.
 - No GitHub Actions or other paid services are used; everything builds and runs on your Mac.

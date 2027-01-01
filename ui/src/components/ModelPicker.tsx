@@ -38,12 +38,14 @@ export function ModelPicker(props: {
   value: string;
   onChange: (model: string) => void;
   allowDefault?: boolean;
+  /** What no model is called, where it isn't the agent's own default. */
+  defaultName?: string;
   ariaLabel?: string;
   /** onChange saves right away: a typed id goes through when you press Enter
    * or leave the box, not letter by letter. */
   savesAtOnce?: boolean;
 }) {
-  const { kind, onChange, allowDefault, ariaLabel, savesAtOnce } = props;
+  const { kind, onChange, allowDefault, defaultName = "Agent's default", ariaLabel, savesAtOnce } = props;
   const listed = MODEL_SUGGESTIONS[kind]?.some((m) => m.id === props.value);
   // The tools' own lists load after the first paint, so an id that is new to
   // the built-in list turns into a known one then.
@@ -94,7 +96,7 @@ export function ModelPicker(props: {
             }
           }}
         >
-          {allowDefault && <option value={DEFAULT}>Agent's default</option>}
+          {allowDefault && <option value={DEFAULT}>{defaultName}</option>}
           {options.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
@@ -106,13 +108,13 @@ export function ModelPicker(props: {
             own words, too long for the box, so the real one is see-through and
             lies over this one, which holds only the name. */}
         <select className="model-face" aria-hidden tabIndex={-1}>
-          <option>{picked ? faceName(picked.label) : selected === OTHER ? "Other…" : "Agent's default"}</option>
+          <option>{picked ? faceName(picked.label) : selected === OTHER ? "Other…" : defaultName}</option>
         </select>
       </span>
       {custom && (
         <input
           aria-label="Custom model id"
-          placeholder="model id"
+          placeholder={props.defaultName ? `model id, or ${defaultName.toLowerCase()}` : "model id"}
           value={draft ?? value}
           // Typing past a listed id must not close the box.
           onChange={(e) => {

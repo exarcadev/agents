@@ -3,7 +3,7 @@ import { ready, type Connections } from "../connections";
 import type { OtherAi } from "../types";
 import { AddAi } from "./AddAi";
 
-/** Are the official CLIs (Claude Code, Codex, Antigravity) installed and signed
+/** Are the official CLIs (Claude Code, Codex, Antigravity, Grok Build) installed and signed
  *  in? Below them, the AIs you added yourself. The lead picks from all of these. */
 export function ConnectAgents({ connections, onConnect }: { connections: Connections; onConnect: () => void }) {
   const { found, progress, checking, recheck, updates, updating, update, others, setOthers, awake } = connections;
@@ -35,10 +35,12 @@ export function ConnectAgents({ connections, onConnect }: { connections: Connect
                 {updating === d.kind ? "Updating…" : "Update"}
               </button>
             ) : ready(d) ? (
-              <span className="tiny muted">Ready</span>
+              <button className="ghost tiny quiet" aria-label={`${d.label} is ready. Disconnect or switch account`} title="Disconnect or switch account" onClick={onConnect}>
+                Ready
+              </button>
             ) : (
               <button className="ghost tiny" aria-label={`Connect ${d.label}`} onClick={onConnect}>
-                {progress[d.kind]?.running ? "Working…" : !d.installed ? "Connect" : d.signedIn === false ? "Sign in" : "Finish setup"}
+                {progress[d.kind]?.running ? "Working…" : !d.installed || d.disconnected ? "Connect" : d.signedIn === false ? "Sign in" : "Finish setup"}
               </button>
             )}
           </div>

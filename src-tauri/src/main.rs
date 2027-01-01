@@ -261,8 +261,8 @@ async fn change_goal(hub: HubState<'_>, project_id: Uuid, goal: String) -> CmdRe
 
 /// Ask Help, on the "Something not working?" page.
 #[tauri::command]
-async fn help_ask(hub: HubState<'_>, project_id: Option<Uuid>, history: Vec<HelpTurn>, question: String, on_screen: Vec<String>) -> CmdResult<HelpAnswer> {
-    hub.inner().help_ask(project_id, history, question, on_screen).await.map_err(err)
+async fn help_ask(hub: HubState<'_>, ai: String, model: Option<String>, project_id: Option<Uuid>, history: Vec<HelpTurn>, question: String, on_screen: Vec<String>) -> CmdResult<HelpAnswer> {
+    hub.inner().help_ask(ai, model, project_id, history, question, on_screen).await.map_err(err)
 }
 
 /// Off the main thread, because macOS may stop to ask about the Keychain.
@@ -481,8 +481,9 @@ async fn detect_providers() -> Vec<Detected> {
 
 /// Install one of the official tools and open its own sign-in page.
 #[tauri::command]
-async fn connect_start(connect: ConnectState<'_>, kind: String) -> CmdResult<()> {
-    connect.inner().start(&kind).map_err(err)
+async fn connect_start(hub: HubState<'_>, connect: ConnectState<'_>, kind: String) -> CmdResult<()> {
+    let signed_out = hub.reconnect(&kind).map_err(err)?;
+    connect.inner().start(&kind, signed_out).map_err(err)
 }
 
 #[tauri::command]
@@ -493,6 +494,19 @@ fn connect_status(connect: ConnectState) -> std::collections::HashMap<&'static s
 #[tauri::command]
 fn connect_cancel(connect: ConnectState, kind: String) {
     connect.cancel(&kind)
+}
+
+/// The projects whose run stops when this AI is disconnected.
+#[tauri::command]
+fn runs_on_ai(hub: HubState, kind: String) -> CmdResult<Vec<String>> {
+    hub.runs_on(&kind).map_err(err)
+}
+
+/// Stop using one of the official AIs here, and sign its tool out if asked.
+#[tauri::command]
+async fn disconnect_ai(hub: HubState<'_>, connect: ConnectState<'_>, kind: String, sign_out: bool) -> CmdResult<()> {
+    connect.cancel(&kind);
+    hub.inner().disconnect(&kind, sign_out).await.map_err(err)
 }
 
 /// Newer connectors for Claude Code and Codex than the ones in use.
@@ -841,6 +855,8 @@ fn main() {
             connect_start,
             connect_status,
             connect_cancel,
+            runs_on_ai,
+            disconnect_ai,
             connector_updates,
             update_connector,
             voice_status,

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
-import { ready, type Connections } from "../connections";
+import { ready, type Connections, type Kind } from "../connections";
 import { composing } from "../keys";
 import type { HelpTurn } from "../types";
 import { closeBeside, useEscape } from "./backdrop";
 import { ChatText } from "./ChatText";
+import { ModelPicker } from "./ModelPicker";
 import { MicButton, appendSpoken, micBusy } from "./MicButton";
 
 /** What to try, by what it looks like. Works with no AI, project or internet. */
@@ -66,13 +67,35 @@ const FIXES: [string, ReactNode[]][] = [
   ],
 ];
 
+/** The model picked for each plan AI; none means the app picks. */
+function savedModels(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem("helpModels") ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
 /** The chat with Help. Kept by the app, so closing the page loses nothing. */
 export function useAskHelp() {
   const [turns, setTurns] = useState<HelpTurn[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string[] | null>(null);
-  const ask = async (projectId: string | null, onScreen: string[]) => {
+  const [failed, setFailed] = useState<{ by: string; why: string } | null>(null);
+  const [ai, setAi] = useState(() => localStorage.getItem("helpAi"));
+  const pick = (id: string) => {
+    localStorage.setItem("helpAi", id);
+    setAi(id);
+    setFailed(null);
+  };
+  const [models, setModels] = useState(savedModels);
+  const pickModel = (id: string, model: string) => {
+    const next = { ...models, [id]: model };
+    localStorage.setItem("helpModels", JSON.stringify(next));
+    setModels(next);
+    setFailed(null);
+  };
+  const ask = async (to: { id: string; name: string }, projectId: string | null, onScreen: string[]) => {
     const q = draft.trim();
     if (!q || busy) return;
     const history = turns;
@@ -80,44 +103,62 @@ export function useAskHelp() {
     setDraft("");
     setFailed(null);
     setBusy(true);
-    const giveBack = (why: string[]) => {
+    const giveBack = (by: string, why: string) => {
       // No answer: the question goes back in the box, to send again.
       setTurns(history);
       // Anything typed meanwhile stays, under it.
       setDraft((d) => (d.trim() ? `${q}\n${d}` : q));
-      setFailed(why);
+      setFailed({ by, why });
     };
     try {
-      const a = await api.helpAsk(projectId, history, q, onScreen);
+      const a = await api.helpAsk(to.id, models[to.id]?.trim() || null, projectId, history, q, onScreen);
       if (a.text) setTurns((t) => [...t, { who: "help", text: a.text!, by: a.by }]);
-      else giveBack(a.failed);
+      else giveBack(a.by, a.failed ?? "");
     } catch (e) {
-      giveBack([String(e)]);
+      giveBack(to.name, String(e));
     } finally {
       setBusy(false);
     }
   };
-  return { turns, draft, setDraft, busy, failed, ask };
+  return { turns, draft, setDraft, busy, failed, ask, ai, pick, models, pickModel };
 }
 
 /** Help > Something Not Working? Written fixes first; under them, Ask Help,
- *  which any connected AI can answer when the lead can't. */
-export function Trouble({ projectId, onScreen, help, connections, onConnect, onClose }: { projectId: string | null; /** The error the window shows now, if any. */ onScreen: string | null; help: ReturnType<typeof useAskHelp>; connections: Connections; onConnect: () => void; onClose: () => void }) {
+ *  answered by the connected AI you pick, also when the lead can't. */
+export function Trouble({ asking, projectId, onScreen, help, connections, onConnect, onClose }: { /** Opened to ask: starts in the box. */ asking: boolean; projectId: string | null; /** The error the window shows now, if any. */ onScreen: string | null; help: ReturnType<typeof useAskHelp>; connections: Connections; onConnect: () => void; onClose: () => void }) {
   useEscape(onClose);
-  const { turns, draft, setDraft, busy, failed, ask } = help;
-  const [added, setAdded] = useState(0);
+  const { turns, draft, setDraft, busy, failed, ask, ai, pick, models, pickModel } = help;
+  // Nothing to pick from until the look at what's connected is done.
+  const { found, others, awake, lookAfresh } = connections;
+  const plans = (found ?? []).filter(ready).map((d) => ({ id: d.kind as string, name: d.label }));
+  const named = (name: string) => (plans.some((p) => p.name === name) ? `${name} (added)` : name);
+  const canAnswer = found ? [...plans, ...others.filter((o) => awake[o.id] !== false).map((o) => ({ id: o.id, name: named(o.name) }))] : [];
+  const none = !!found && !canAnswer.length;
+  // Until you ask or pick, it's the first. From then on it stays yours: when
+  // it can't answer, you pick again, and no question goes to another by itself.
+  const chosen = ai ? canAnswer.find((a) => a.id === ai) : canAnswer[0];
+  // An added AI has the one model it was added with.
+  const plan = plans.some((p) => p.id === chosen?.id) ? (chosen!.id as Kind) : null;
   useEffect(() => {
-    api.otherAis().then((l) => setAdded(l.length)).catch(() => {});
-  }, []);
-  const none = !!connections.found && !connections.found.some(ready) && !added;
+    // It may have been signed out since the last look.
+    if (failed) void lookAfresh();
+  }, [failed, lookAfresh]);
+  const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!asking) return;
+    // Its buttons too, not just the line the cursor is on.
+    box.current?.focus({ preventScroll: true });
+    end.current?.scrollIntoView({ block: "nearest" });
+  }, [asking, none]);
   useEffect(() => {
     if (turns.length || failed) end.current?.scrollIntoView({ block: "nearest" });
   }, [turns.length, busy, failed]);
   const send = () => {
-    if (micBusy()) return;
-    const setup = (connections.found ?? []).flatMap((d) => (!ready(d) && connections.progress[d.kind]?.error ? [`${d.label}: ${connections.progress[d.kind]!.error}`] : []));
-    void ask(projectId, [...(onScreen ? [onScreen] : []), ...setup]);
+    if (micBusy() || !chosen) return;
+    const setup = (found ?? []).flatMap((d) => (!ready(d) && connections.progress[d.kind]?.error ? [`${d.label}: ${connections.progress[d.kind]!.error}`] : []));
+    pick(chosen.id);
+    void ask(chosen, projectId, [...(onScreen ? [onScreen] : []), ...setup]);
   };
   return (
     <div className="modal-backdrop" {...closeBeside(onClose)}>
@@ -143,7 +184,7 @@ export function Trouble({ projectId, onScreen, help, connections, onConnect, onC
             </p>
           ) : (
             <p className="muted small">
-              Still stuck? Any connected AI that works can answer, even when the lead can't. It sees recent error messages with keys and personal details taken out, not your work.
+              Still stuck? The AI you pick answers, even when the lead can't. Only that one gets your question, with this chat and recent error messages with keys and personal details taken out, not your work.
             </p>
           )}
           {turns.length > 0 && (
@@ -167,15 +208,28 @@ export function Trouble({ projectId, onScreen, help, connections, onConnect, onC
           )}
           {failed && !none && (
             <div className="help-failed" role="alert">
-              <b>No connected AI could answer.</b> Try the fixes above, or connect another one.
-              {failed.map((f, i) => (
-                <div key={i} className="small">{f}</div>
-              ))}
+              <b>{failed.by} couldn't answer.</b> Your question is still in the box. Ask again, or pick another AI or model first.
+              {failed.why && <div className="small">{failed.why}</div>}
+            </div>
+          )}
+          {!none && (
+            <div className="help-ai">
+              <span>Who answers</span>
+              <select aria-label="Who answers" value={chosen?.id ?? ""} disabled={busy} onChange={(e) => pick(e.target.value)}>
+                {!chosen && <option value="" disabled>{found ? "Pick an AI" : "Checking…"}</option>}
+                {canAnswer.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              {plan && <ModelPicker key={plan} kind={plan} value={models[plan] ?? ""} onChange={(m) => pickModel(plan, m)} allowDefault defaultName="Automatic" ariaLabel="Model that answers" />}
             </div>
           )}
           {!none && (
             <div className="help-box">
               <textarea
+                ref={box}
                 rows={2}
                 aria-label="Ask Help"
                 placeholder="What isn't working?"
@@ -189,7 +243,7 @@ export function Trouble({ projectId, onScreen, help, connections, onConnect, onC
                 }}
               />
               <MicButton onText={(t) => setDraft((d) => appendSpoken(d, t))} />
-              <button onClick={send} disabled={busy || !draft.trim()}>
+              <button onClick={send} disabled={busy || !chosen || !draft.trim()}>
                 Ask
               </button>
             </div>

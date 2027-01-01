@@ -20,6 +20,7 @@ const DEFAULT_MODEL: Partial<Record<Provider["kind"], string>> = {
   claudeCode: "opus",
   codex: "gpt-6.3-astra",
   antigravity: "gemini-4-neon",
+  grok: "grok-4.7",
 };
 
 /** New agents work in the project; ones you added only read it. */

@@ -1,7 +1,7 @@
 """A stand-in for the real agent programs, for tests: no model, no network.
 
-`tests/run_flow.rs` puts it on PATH as `agy` and `npx`, so the hub starts it
-exactly like Antigravity, Codex or Claude Code. What it does with a prompt is
+`tests/run_flow.rs` puts it on PATH as `agy`, `npx` and `grok`, so the hub starts it
+exactly like Antigravity, Codex, Claude Code or Grok Build. What it does with a prompt is
 set by DO: words in the prompt's last section:
 
   DO:silent      end the turn without saying anything
@@ -62,7 +62,7 @@ def ask():
     # Like the real agents: a cancelled turn still waits for this answer.
     answered.wait()
     outcome = answers.get(9001, {}).get("outcome", {})
-    log("answer " + json.dumps(outcome))
+    log("answer " + json.dumps(outcome) + " " + json.dumps(answers.get(9001, {}).get("_meta")))
     return outcome
 
 
@@ -121,6 +121,7 @@ for raw in sys.stdin:
     elif method == "initialize":
         send({"id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {}}})
     elif method == "session/new":
+        log("session with " + ", ".join(s["name"] for s in msg["params"].get("mcpServers", [])))
         send({"id": mid, "result": {"sessionId": "s1", "models": {"availableModels": [{"modelId": "standin", "name": "Stand-in"}]}}})
     elif method == "session/prompt":
         cancelled.clear()

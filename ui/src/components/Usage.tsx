@@ -26,6 +26,7 @@ export function billingOf(a: Agent): Billing {
     case "claudeCode":
     case "codex":
     case "antigravity":
+    case "grok":
       return "plan";
     case "openAiCompatible":
       if (LOCAL_URL.test(p.baseUrl)) return "local";
@@ -109,7 +110,7 @@ function PlanCard({ p, onError }: { p: PlanLimits; onError: (e: string) => void 
             <span>
               <b>{Math.round(w.usedPercent)}%</b>{" "}
               <span className="muted">
-                used ({Math.round(100 - w.usedPercent)}% left){w.resetsAt ? ` · ${resetsIn(w.resetsAt)}` : ""}
+                used ({100 - Math.round(w.usedPercent)}% left){w.resetsAt ? ` · ${resetsIn(w.resetsAt)}` : ""}
               </span>
             </span>
           </div>
@@ -438,7 +439,7 @@ export function UsagePanel({
             <p className="muted tiny">
               Counted by this app from what each agent reports; "–" means the agent doesn't report it.
               {hasPlanAgents &&
-                " Agents on a plan (Claude Code, Codex, Antigravity) show the API-equivalent price, which isn't billed: their use counts toward the plan's limits, the same as using the apps directly."}
+                " Agents on a plan (Claude Code, Codex, Antigravity, Grok Build) show the API-equivalent price, which isn't billed: their use counts toward the plan's limits, the same as using the apps directly."}
               {rows.some((r) => r.billing === "billed" || r.billing === "unknown") &&
                 " Agents connected with an API key are billed by that provider, as it reports."}
             </p>

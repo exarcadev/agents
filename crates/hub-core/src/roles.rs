@@ -55,6 +55,11 @@ A command that controls another app (osascript, open), uses the network, or chan
 fails in your sandbox, even after a yes. Run it with sandbox_permissions set to \"require_escalated\" from the start, with a \
 justification that says in plain words what it does. Ask that way only when the work needs it.\n";
 
+/// For Grok: the app starts it without trusting the project's own settings
+/// (they could stop it from asking), which leaves these files unread too.
+pub const GROK_PROJECT: &str = "\n[The project's own instructions]\nIf the project folder has an AGENTS.md or a CLAUDE.md, read it before you start: \
+it isn't loaded for you. The owner's rules above come first.\n";
+
 /// Text sent before the first message so the agent knows its role, its part,
 /// standing rules and tools.
 pub fn session_preamble(agent: &Agent, can_use_hub: bool) -> String {

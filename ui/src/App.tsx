@@ -12,7 +12,8 @@ import { loadCatalog } from "./modelCatalog";
 import { AgentSettings } from "./components/AgentSettings";
 import { ConnectAgents } from "./components/ConnectAgents";
 import { SideHeading, useOpen } from "./components/SideSection";
-import { ConnectAis } from "./components/ConnectAis";
+import { ABOUT, ConnectAis } from "./components/ConnectAis";
+import { Disconnect } from "./components/Disconnect";
 import { ready, useConnections } from "./connections";
 import { Guide } from "./components/Guide";
 import { Shortcuts } from "./components/Shortcuts";
@@ -80,7 +81,7 @@ export default function App() {
   const [allPlans, setAllPlans] = useState<PlanLimits[] | null>(null);
   const [showUsage, setShowUsage] = useState(false);
   const [guide, setGuide] = useState(false);
-  const [trouble, setTrouble] = useState(false);
+  const [trouble, setTrouble] = useState<"ask" | "fixes" | null>(null);
   const help = useAskHelp();
   const [shortcuts, setShortcuts] = useState(false);
   const [planTick, setPlanTick] = useState(0);
@@ -119,7 +120,7 @@ export default function App() {
       if (listOpen() || (!document.querySelector(".modal.connect-ais") && !free())) return;
       setConnecting(false);
       setWelcome(false);
-      setTrouble(true);
+      setTrouble("fixes");
     });
     // View > Zoom In, Zoom Out, Actual Size: over anything that's open too.
     const unZoom = listen<number>("zoom", (e) => zoomBy(e.payload));
@@ -726,6 +727,9 @@ export default function App() {
           {archivedOpen && !archived.length && <div className="muted small archived-none">None yet. Right-click a project to archive it.</div>}
         </div>
         <ConnectAgents connections={connections} onConnect={() => setConnecting(true)} />
+        <button className="ghost ask-help" title="Written fixes, and an AI you pick to ask" onClick={() => setTrouble("ask")}>
+          Ask Help
+        </button>
       </aside>}
 
       <main className="main">
@@ -793,7 +797,7 @@ export default function App() {
               research={research}
               onLead={(lead: ModelPick) => saveSettings({ ...project.settings, lead }).catch(fail)}
               onEditAgent={(a) => setEditing({ agent: a })}
-              onTrouble={() => setTrouble(true)}
+              onTrouble={() => setTrouble("fixes")}
               onError={fail}
               unsavedWhat={unsavedWhat}
               onNote={(path) => {
@@ -857,9 +861,9 @@ export default function App() {
       )}
       {showSettings &&
         (project ? (
-          <ProjectSettingsModal key={project.id} project={project} connections={connections} onConnect={() => setConnecting(true)} covered={connecting || trouble} onSave={saveSettings} onClose={() => setShowSettings(false)} />
+          <ProjectSettingsModal key={project.id} project={project} connections={connections} onConnect={() => setConnecting(true)} covered={connecting || !!trouble || !!connections.disconnecting} onSave={saveSettings} onClose={() => setShowSettings(false)} />
         ) : (
-          <AppSettings connections={connections} onConnect={() => setConnecting(true)} covered={connecting || trouble} onClose={() => setShowSettings(false)} />
+          <AppSettings connections={connections} onConnect={() => setConnecting(true)} covered={connecting || !!trouble || !!connections.disconnecting} onClose={() => setShowSettings(false)} />
         ))}
       {/* After Settings, so they open over it: it may hold changes. */}
       {connecting && (
@@ -872,17 +876,30 @@ export default function App() {
           }}
         />
       )}
+      {connections.disconnecting && (
+        <Disconnect
+          ai={connections.disconnecting}
+          name={ABOUT[connections.disconnecting.kind].name}
+          onDone={async () => {
+            await connections.lookAfresh();
+            api.planLimits().then(setPlans).catch(() => {});
+            readAllPlans();
+          }}
+          onClose={() => connections.setDisconnecting(null)}
+        />
+      )}
       {trouble && (
         <Trouble
+          asking={trouble === "ask"}
           projectId={project?.id ?? null}
           onScreen={error}
           help={help}
           connections={connections}
           onConnect={() => {
-            setTrouble(false);
+            setTrouble(null);
             setConnecting(true);
           }}
-          onClose={() => setTrouble(false)}
+          onClose={() => setTrouble(null)}
         />
       )}
     </div>

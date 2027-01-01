@@ -44,7 +44,7 @@ function kindOf(ai: OtherAi): Kind {
   return [OLLAMA, LM_STUDIO, OPENROUTER].find((k) => p.kind === "openAiCompatible" && k.url === p.baseUrl) ?? SERVICE;
 }
 
-/** Add, change or remove an AI next to the three plans. Adding tests it first. */
+/** Add, change or remove an AI next to the plans. Adding tests it first. */
 export function AddAi({ ai, leave = "Next", onClose, onSaved }: { ai: OtherAi | null; /** Leaves the first page without adding one. */ leave?: string; onClose: () => void; onSaved: (list: OtherAi[]) => void }) {
   const [id] = useState(() => ai?.id ?? crypto.randomUUID());
   const [door, setDoor] = useState<Door | null>(null);
@@ -193,7 +193,7 @@ export function AddAi({ ai, leave = "Next", onClose, onSaved }: { ai: OtherAi | 
         <h2>{ai ? ai.name : <>Add an AI <span className="muted">(optional)</span></>}</h2>
         {!kind ? (
           <>
-            <p className="muted small">Only if you want more than Claude, ChatGPT and Gemini. Once you add one, the lead can give it parts in any project. It can't change your files unless you allow it in a project's ⚙ (Advanced, Agents).</p>
+            <p className="muted small">Only if you want more than Claude, ChatGPT, Gemini and Grok. Once you add one, the lead can give it parts in any project. It can't change your files unless you allow it in a project's ⚙ (Advanced, Agents).</p>
             <div className="ai-kinds">
               {DOORS.map((d) => (
                 <button key={d.id} onClick={() => enter(d.id)}>
@@ -242,7 +242,7 @@ export function AddAi({ ai, leave = "Next", onClose, onSaved }: { ai: OtherAi | 
               <label>
                 {agents?.length ? "Or the command that starts another agent" : "Command that starts it"}
                 <input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="e.g. opencode acp" />
-                {door && <span className="hint">Tested with OpenCode and Grok Build. Other agents that support ACP may work too: look for "ACP" in the agent's help pages to find its command.</span>}
+                {door && <span className="hint">Tested with OpenCode. Other agents that support ACP may work too: look for "ACP" in the agent's help pages to find its command.</span>}
               </label>
             )}
             {isUrl && (kind.key || ai?.hasKey) && (

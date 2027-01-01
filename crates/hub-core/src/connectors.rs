@@ -110,7 +110,7 @@ impl Hub {
         for a in spec.args.iter_mut().filter(|a| a.starts_with(package)) {
             *a = wanted.clone();
         }
-        let list = models::list_models_of(spec).await?;
+        let list = models::list_models_of(&provider, spec).await?;
         let mut taken = self.taken_connectors();
         taken.insert(up.kind.into(), up.to.clone());
         self.store().set_setting(KEY, &serde_json::to_string(&taken)?)?;

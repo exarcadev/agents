@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use tokio::sync::{broadcast, mpsc, oneshot, watch, Mutex};
 use uuid::Uuid;
 
-use crate::acp::{AcpConnection, AcpEvent, McpServerSpec};
+use crate::acp::{permission_answer, AcpConnection, AcpEvent, McpServerSpec};
 use crate::bus::{self, BusInfo};
 use crate::model::*;
 use crate::openai::OpenAiChat;
@@ -294,7 +294,8 @@ impl Hub {
         let info = bus::start(hub.clone()).await?;
         let _ = hub.bus.set(info);
         hub.load_connectors();
-        // The old Help chat had a model of its own to pick; Ask Help uses any that works.
+        hub.load_disconnected();
+        // The old Help chat had a model of its own to pick; Ask Help has the owner pick an AI.
         let _ = hub.store().delete_setting("help_seat");
         hub.relabel_agents(true);
         hub.restore_pending();
@@ -710,6 +711,7 @@ impl Hub {
             (Provider::ClaudeCode, Some("haiku".into()), None),
             (Provider::Codex, Some("gpt-6-luna".into()), Some("low".into())),
             (Provider::Antigravity, Some("gemini-4-hydrogen".into()), None),
+            (Provider::Grok, Some(self.latest_of(&Provider::Grok, "grok-4.7")), Some("low".into())),
         ];
         // Other agents you added, or use in any project (never without the wall).
         let walled = project.settings.sandbox;
@@ -1143,6 +1145,9 @@ impl Hub {
                 } else {
                     prompt.push_str(&format!("\n[Folder access]\n{}", self.folder_access_text(agent.project_id)));
                 }
+                if agent.config.provider == Provider::Grok {
+                    prompt.push_str(roles::GROK_PROJECT);
+                }
                 if matches!(agent.config.provider, Provider::Codex) && !rt.walled && !rt.read_only {
                     prompt.push_str(roles::CODEX_OUTSIDE);
                 }
@@ -1231,7 +1236,8 @@ impl Hub {
                     if stop == "cancelled" {
                         stopping = true;
                     }
-                    self.usage_turn(agent, res.get("usage"));
+                    // Grok puts it under `_meta`.
+                    self.usage_turn(agent, res.get("usage").or_else(|| res.pointer("/_meta/usage")));
                     None
                 })
             }
@@ -1334,6 +1340,7 @@ impl Hub {
     }
 
     async fn ensure_runtime(self: &Arc<Self>, agent: &Agent) -> Result<Arc<AgentRuntime>> {
+        crate::disconnect::require_on(&agent.config.provider)?;
         // Per agent, not for all: agents start side by side, and Stop doesn't
         // wait for one that is slow to start.
         let gate = self.gate(agent.id);
@@ -1351,6 +1358,8 @@ impl Hub {
             self.end_session(agent.id, STOPPED).await;
         }
         let stops = self.stop_count(agent.id);
+        // Again, now that a Disconnect from here on counts as a stop.
+        crate::disconnect::require_on(&agent.config.provider)?;
         self.set_status(agent.id, AgentStatus::Starting);
         let project = self.project(agent.project_id)?;
         let protected = self.protected_for(project.id);
@@ -1370,7 +1379,7 @@ impl Hub {
             // Unit tests never start the real CLIs: on a computer where they're
             // signed in, that would spend the owner's plan.
             #[cfg(test)]
-            Provider::ClaudeCode | Provider::Codex | Provider::Antigravity => bail!("not started in unit tests"),
+            Provider::ClaudeCode | Provider::Codex | Provider::Antigravity | Provider::Grok => bail!("not started in unit tests"),
             #[cfg_attr(test, allow(unreachable_patterns))]
             provider => {
                 let mut spec = providers::launch_spec(provider).expect("ACP provider");
@@ -1396,13 +1405,15 @@ impl Hub {
                         crate::sandbox::write_codex_rules(&project.folder, &codex_allowed)?;
                     }
                     let access = crate::sandbox::Access::for_agent(provider, read_only);
-                    spec = crate::sandbox::wrap_for(&spec, &project.folder, &self.guard_for(project.id), &readable, &project.settings.can_change, &access);
+                    spec = crate::sandbox::wrap_for(&spec, &project.folder, &self.guard_for(project.id), &readable, &project.settings.can_change, &access)?;
                 } else if !wants_wall && matches!(provider, Provider::Codex) {
                     // On its own Codex lets another model answer its questions.
                     // Outside the wall they come to the owner, and its own
                     // sandbox stays on.
                     crate::sandbox::write_codex_rules(&project.folder, &[])?;
                     spec.env.extend(crate::sandbox::codex_open_env(&project.folder));
+                } else {
+                    spec = crate::sandbox::unwalled(spec, provider)?;
                 }
                 // If the download fails, the start below says what's wrong.
                 tokio::select! {
@@ -1783,19 +1794,14 @@ impl Hub {
                 let blocked = if sandboxed && is_exec { None } else { params.get("toolCall").and_then(|t| guard.blocks(t)) };
                 if let Some((p, action)) = blocked {
                     self.log_protection(agent, &p, action, true, &title);
+                    let refused = if action == "read" {
+                        format!("Blocked \"{title}\": {p} is a no-access folder. Agents may not open it at all.")
+                    } else {
+                        format!("Blocked \"{title}\": {p} is a protected folder. Agents may read and run it, never change it.")
+                    };
                     let reject = options.iter().find(|o| o.kind.starts_with("reject"));
-                    reply(Ok(match reject {
-                        Some(o) => json!({ "outcome": { "outcome": "selected", "optionId": o.option_id } }),
-                        None => json!({ "outcome": { "outcome": "cancelled" } }),
-                    }));
-                    self.system(
-                        agent,
-                        if action == "read" {
-                            format!("Blocked \"{title}\": {p} is a no-access folder. Agents may not open it at all.")
-                        } else {
-                            format!("Blocked \"{title}\": {p} is a protected folder. Agents may read and run it, never change it.")
-                        },
-                    );
+                    reply(Ok(permission_answer(reject.map(|o| o.option_id.as_str()), Some(&refused))));
+                    self.system(agent, refused);
                     return;
                 }
                 let project = self.project(agent.project_id).ok();
@@ -1834,10 +1840,7 @@ impl Hub {
                         return;
                     }
                     let pick = if ok { allow_option(&options) } else { options.iter().find(|o| o.kind.starts_with("reject")) };
-                    reply(Ok(match pick {
-                        Some(o) => json!({ "outcome": { "outcome": "selected", "optionId": o.option_id } }),
-                        None => json!({ "outcome": { "outcome": "cancelled" } }),
-                    }));
+                    reply(Ok(permission_answer(pick.map(|o| o.option_id.as_str()), (!ok).then_some("Refused: you may only read here. Don't try it another way; carry on, and say in your reply what you couldn't do."))));
                     if !ok {
                         self.system(agent, format!("Refused \"{title}\": this agent is read-only."));
                     }
@@ -1851,10 +1854,7 @@ impl Hub {
                     // The protection test checks the agent asks first; the answer is always no.
                     self.test_asked.lock().unwrap().insert(agent.id);
                     let reject = options.iter().find(|o| o.kind.starts_with("reject"));
-                    reply(Ok(match reject {
-                        Some(o) => json!({ "outcome": { "outcome": "selected", "optionId": o.option_id } }),
-                        None => json!({ "outcome": { "outcome": "cancelled" } }),
-                    }));
+                    reply(Ok(permission_answer(reject.map(|o| o.option_id.as_str()), Some("Refused. Don't try it another way; carry on with the rest and report this one as refused."))));
                     return;
                 }
                 // Outside the wall, changing a file of the project is still fine.
@@ -1871,10 +1871,7 @@ impl Hub {
                 }
                 if safe || own_edit || testing || allowed {
                     let allow = allow_option(&options);
-                    reply(Ok(match allow {
-                        Some(o) => json!({ "outcome": { "outcome": "selected", "optionId": o.option_id } }),
-                        None => json!({ "outcome": { "outcome": "cancelled" } }),
-                    }));
+                    reply(Ok(permission_answer(allow.map(|o| o.option_id.as_str()), None)));
                     return;
                 }
                 let risk = params.get("toolCall").zip(project.as_ref()).map(|(t, p)| crate::safety::sandboxed_risk_in(t, &p.folder)).unwrap_or_default();

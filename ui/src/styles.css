@@ -59,7 +59,9 @@ input, select, textarea {
   border-radius: 6px; padding: 6px 8px; font: inherit;
 }
 input[type="checkbox"] { width: auto; }
-textarea { resize: vertical; }
+textarea { resize: vertical; overflow-x: hidden; }
+/* An empty box has nothing to scroll, whatever its hint's length. */
+textarea:placeholder-shown { overflow: hidden; }
 label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 label.row { flex-direction: row; align-items: center; }
 .row { display: flex; gap: 8px; align-items: center; }
@@ -390,6 +392,9 @@ button.link:hover { color: var(--text); }
 .conn-row { display: flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 12px; }
 .conn-row .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button.tiny { font-size: 11px; padding: 2px 8px; }
+/* Reads as plain text until you point at it. */
+button.ghost.tiny.quiet { padding: 1px 8px; margin: -1px -8px -1px 0; }
+button.ghost.quiet:not(:hover):not(:focus-visible) { background: none; border-color: transparent; color: var(--muted); }
 button.conn-row.other-ai { background: none; border: 0; color: inherit; font-weight: 400; text-align: left; width: 100%; }
 button.conn-row.other-ai:hover { background: var(--hover); }
 .under-model { margin: 8px 0 14px; gap: 14px; }
@@ -1031,6 +1036,12 @@ html.my-image { background: var(--page); }
 .trouble section p { margin: 0 0 10px; }
 .trouble .help-log { display: flex; flex-direction: column; gap: 10px; margin: 0 0 10px; }
 .trouble .help-failed { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--risky-line); border-radius: 8px; background: var(--risky-fill); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.modal.trouble .help-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; }
+.help-ai > span:first-child { flex: none; }
+.help-ai > select { width: auto; max-width: 100%; }
+.help-ai .model-picker { flex: 0 1 300px; min-width: 190px; }
+
+.sidebar > .ask-help { margin-top: 8px; }
 .trouble .help-box { position: relative; display: flex; align-items: flex-end; gap: 8px; margin-bottom: 14px; }
 .trouble .help-box textarea { flex: 1; min-width: 0; resize: none; }
 .trouble .help-box .mic-wrap { position: static; }

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-/// Puts the stand-ins on PATH as `agy` and `npx`, once.
+/// Puts the stand-ins on PATH as `agy`, `npx` and `grok`, once.
 fn use_standins() {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
@@ -22,7 +22,7 @@ fn use_standins() {
         // Copied next to them: inside the macOS wall the repo can't be read.
         let script = dir.join("agent.py");
         std::fs::write(&script, include_str!("standins/agent.py")).unwrap();
-        for name in ["agy", "npx"] {
+        for name in ["agy", "npx", "grok"] {
             let f = dir.join(name);
             std::fs::write(&f, format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", script.display())).unwrap();
             std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -365,6 +365,31 @@ async fn stopping_closes_the_cards_of_the_stopped_turn() -> anyhow::Result<()> {
     hub.stop_run(p.id).await?;
     wait("the card to close", || open_cards(&hub, &p) == 0).await;
     wait("the agent's turn to end", || log(&p).contains("end cancelled")).await;
+    Ok(())
+}
+
+/// Grok Build as the lead: it gets the hub's tools, its parts run, and a No
+/// comes with a reason (without one Grok ends its turn and says nothing).
+#[tokio::test(flavor = "multi_thread")]
+async fn grok_can_lead() -> anyhow::Result<()> {
+    use_standins();
+    let hub = Hub::with_store(Store::in_memory()?, bus()).await?;
+    let (p, _) = project(&hub, "grok").await?;
+    let mut s = hub.project(p.id)?.settings;
+    s.lead = ModelPick { provider: Provider::Grok, model: "grok-4.7".into(), effort: Some("high".into()), chat_only: None };
+    hub.update_project(p.id, p.name.clone(), s)?;
+    let lead = hub.sync_lead(p.id).await?;
+    assert_eq!((lead.config.provider.clone(), lead.name.as_str()), (Provider::Grok, "Grok 4.7 · high"));
+    hub.send_user_message(lead.id, "hello".into()).await?;
+    wait("the lead's answer", || log(&p).contains("end end_turn")).await;
+    assert!(log(&p).contains("session with exarca-agents"), "{}", log(&p));
+    let w = split(&hub, &lead, "Build", "DO:ask", "grok-4.7").await?;
+    assert_eq!((w.config.provider, w.config.trust), (Provider::Grok, TrustLevel::High));
+    wait("the card", || open_cards(&hub, &p) == 1).await;
+    let (id, _, _) = cards(&hub, &p).remove(0);
+    hub.respond_permission(&id, Some("no".into())).await?;
+    wait("the report", || heard(&hub, &lead).iter().any(|t| t.contains("answer: no"))).await;
+    assert!(log(&p).contains("followup_message"), "{}", log(&p));
     Ok(())
 }
 

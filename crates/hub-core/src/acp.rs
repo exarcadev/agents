@@ -72,6 +72,21 @@ pub struct McpServerSpec {
     pub env: Vec<(String, String)>,
 }
 
+/// The answer to a permission request: the option picked, or "cancelled" when
+/// there's none to pick. `no` says why it's a no. Grok ends its turn without
+/// a word after a plain one, and carries on with a reason; the other agents
+/// ignore it.
+pub fn permission_answer(option: Option<&str>, no: Option<&str>) -> Value {
+    let mut v = match option {
+        Some(id) => json!({ "outcome": { "outcome": "selected", "optionId": id } }),
+        None => json!({ "outcome": { "outcome": "cancelled" } }),
+    };
+    if let Some(why) = no {
+        v["_meta"] = json!({ "followup_message": why });
+    }
+    v
+}
+
 impl AcpConnection {
     /// Start the agent process in `cwd`. Events arrive on `events`.
     pub fn spawn(spec: &LaunchSpec, cwd: &str, events: mpsc::UnboundedSender<AcpEvent>) -> Result<Arc<Self>> {

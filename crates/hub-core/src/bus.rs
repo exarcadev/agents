@@ -71,7 +71,7 @@ pub fn tool_definitions() -> Value {
                             "properties": {
                                 "part": { "type": "string", "description": "Short title, like Research competitors" },
                                 "task": { "type": "string", "description": "What to do, what done looks like, and where to put the result (output/ for deliverables)" },
-                                "provider": { "type": "string", "enum": ["claude", "codex", "antigravity", "added"], "description": "Which of the owner's plans runs it: claude (Claude Code), codex (ChatGPT) or antigravity (Gemini and others). Or added: another AI the owner added, by its name" },
+                                "provider": { "type": "string", "enum": ["claude", "codex", "antigravity", "grok", "added"], "description": "Which of the owner's plans runs it: claude (Claude Code), codex (ChatGPT), antigravity (Gemini and others) or grok (Grok Build). Or added: another AI the owner added, by its name" },
                                 "model": { "type": "string", "description": "Model id as in Model scores, like gemini-4-hydrogen. For provider added: the added AI's name" },
                                 "effort": { "type": "string", "description": "low, medium, high or xhigh; leave out for the model's default" },
                                 "why": { "type": "string", "description": "Why this model fits this part, citing scores (for example: highest Terminal-Bench of the models we can use)" }
@@ -83,7 +83,7 @@ pub fn tool_definitions() -> Value {
                         "type": "object",
                         "description": "Who checks the finished work against the What. Pick the best of the owner's models for checking this kind of work, going by the current scores: a strong one that thinks hard, from any provider, also your own. Not a light or low-effort model to save time. Needed with the first plan; later, leave it out to keep that one. If the owner chose one themselves, theirs is used",
                         "properties": {
-                            "provider": { "type": "string", "enum": ["claude", "codex", "antigravity"] },
+                            "provider": { "type": "string", "enum": ["claude", "codex", "antigravity", "grok"] },
                             "model": { "type": "string", "description": "Model id as in Model scores" },
                             "effort": { "type": "string", "description": "high or more, unless the work is tiny" },
                             "why": { "type": "string", "description": "Why it's the best for this check, citing scores" }
@@ -162,7 +162,7 @@ pub fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "summary": { "type": "string", "description": "What was made and where, in a few lines" },
-                    "ruled_out": { "type": "array", "items": { "type": "string", "enum": ["claude", "codex", "antigravity"] }, "description": "The AIs the owner told you not to use for this work, so the final check doesn't use them either. If they said to use only some, give the others. [] if they set no limit. What owner_ai_choices saved stays" }
+                    "ruled_out": { "type": "array", "items": { "type": "string", "enum": ["claude", "codex", "antigravity", "grok"] }, "description": "The AIs the owner told you not to use for this work, so the final check doesn't use them either. If they said to use only some, give the others. [] if they set no limit. What owner_ai_choices saved stays" }
                 },
                 "required": ["summary", "ruled_out"]
             }
@@ -173,7 +173,7 @@ pub fn tool_definitions() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "ruled_out": { "type": "array", "items": { "type": "string", "enum": ["claude", "codex", "antigravity"] }, "description": "Every AI the owner doesn't want used. If they said to use only some, give the others. [] when they lift it" },
+                    "ruled_out": { "type": "array", "items": { "type": "string", "enum": ["claude", "codex", "antigravity", "grok"] }, "description": "Every AI the owner doesn't want used. If they said to use only some, give the others. [] when they lift it" },
                     "final_check": { "type": "string", "description": "Model id for the final check, as in Model scores; default goes back to the usual" },
                     "report": { "type": "string", "description": "Model id that writes the project report; default goes back to the lead's model" },
                     "effort": { "type": "string", "description": "Optional, for the models given here: low, medium, high or xhigh" }

@@ -1,7 +1,8 @@
 import { draftOf, keepDraft } from "../drafts";
 import { asEdit, editingOf, keepEditing, lastTyped, replacedBy, typedText, type Editing } from "../edits";
+import { useGrow } from "../grow";
 import { composing } from "../keys";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { Agent, AgentStatus, ChatMessage, Usage } from "../types";
 import { wallStopped } from "../types";
@@ -125,12 +126,7 @@ export function AgentPanel({ agent, status, walled, usage, messages, onSend, uns
   const failed = trouble?.(() => collapsed && toggle());
   // Grows with what you type, up to its limit in the style sheet.
   const box = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    el.style.height = "";
-    if (draft) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [draft, collapsed, readOnly]);
+  useGrow(box, [draft, collapsed, readOnly]);
   const [coach, setCoach] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
 

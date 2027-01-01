@@ -126,6 +126,8 @@ pub(crate) fn parse_provider(name: &str, model: &str) -> Result<Provider> {
             Some(Provider::Codex)
         } else if s.contains("antigravity") || s.contains("gemini") || s.contains("google") || s == "agy" {
             Some(Provider::Antigravity)
+        } else if s.contains("grok") || ["xai", "x.ai", "spacexsi"].contains(&s) {
+            Some(Provider::Grok)
         } else {
             None
         }
@@ -135,7 +137,7 @@ pub(crate) fn parse_provider(name: &str, model: &str) -> Result<Provider> {
     let named = !n.is_empty();
     let other = ["compatible", "router", crate::others::ADDED].iter().any(|k| n.contains(k));
     let found = if other { None } else { pick(&n).or_else(|| if named { None } else { pick(&m) }) };
-    found.ok_or_else(|| anyhow!("say which provider runs \"{model}\": claude, codex or antigravity"))
+    found.ok_or_else(|| anyhow!("say which provider runs \"{model}\": claude, codex, antigravity or grok"))
 }
 
 /// What the final check came to, in one line. It lists issues as
@@ -160,13 +162,14 @@ fn check_summary(text: &str) -> String {
 /// The AIs in a tool call's `ruled_out`, by the app's own names. None: not given.
 fn ruled_out(args: &Value) -> Result<Option<Vec<String>>> {
     let Some(v) = args.get("ruled_out").filter(|v| !v.is_null()) else { return Ok(None) };
-    let wrong = || anyhow!("ruled_out is a list of claude, codex and antigravity, not {v}");
+    let wrong = || anyhow!("ruled_out is a list of claude, codex, antigravity and grok, not {v}");
     let mut out = vec![];
     for name in v.as_array().ok_or_else(wrong)? {
         out.push(match name.as_str().unwrap_or_default().trim().to_lowercase().as_str() {
             "claude" | "claude code" | "claudecode" => "claudeCode",
             "codex" | "chatgpt" => "codex",
             "antigravity" | "gemini" => "antigravity",
+            "grok" | "grok build" => "grok",
             _ => return Err(wrong()),
         }
         .to_owned());
@@ -383,7 +386,7 @@ impl Hub {
     }
 
     /// Check a split the lead sent: each part names a model the owner can use.
-    fn parse_parts(&self, args: &Value) -> Result<Vec<Part>> {
+    pub(crate) fn parse_parts(&self, args: &Value) -> Result<Vec<Part>> {
         let list = args.get("parts").and_then(Value::as_array).ok_or_else(|| anyhow!("give parts: a list of parts"))?;
         if list.is_empty() {
             bail!("give at least one part");
@@ -404,6 +407,7 @@ impl Hub {
                 let names: Vec<String> = self.other_ais().into_iter().map(|o| o.name).collect();
                 if names.is_empty() { e } else { anyhow!("{e}; or provider \"added\" with one of: {}", names.join(", ")) }
             })?;
+            crate::disconnect::require_on(&provider)?;
             // Only models the owner's CLIs offer.
             let model = match crate::models::kind_key(&provider).and_then(|k| cat.get(k)).filter(|l| !l.is_empty()) {
                 Some(list) => {
@@ -433,6 +437,10 @@ impl Hub {
     /// the same title as an earlier one goes to that part's agent (moved to
     /// the new model if the lead picked another). Returns the agents' names.
     pub(crate) fn start_parts(self: &Arc<Self>, lead: &Agent, parts: Vec<Part>) -> Result<String> {
+        // One may have been disconnected while the plan waited for a yes.
+        for part in &parts {
+            crate::disconnect::require_on(&part.provider)?;
+        }
         let p = self.project(lead.project_id)?;
         if !p.settings.run_active {
             self.set_run_active(p.id, true)?;
@@ -688,11 +696,13 @@ impl Hub {
                 if chosen == Some(ALLOW_PROJECT) {
                     self.allow_in_project(message.project_id, &actions)?;
                 }
-                let outcome = match if chosen == Some(ALLOW_PROJECT) { once.as_deref() } else { chosen } {
-                    Some(id) => json!({ "outcome": { "outcome": "selected", "optionId": id } }),
-                    None => json!({ "outcome": { "outcome": "cancelled" } }),
+                let pick = if chosen == Some(ALLOW_PROJECT) { once.as_deref() } else { chosen };
+                let yes = match &message.kind {
+                    MessageKind::Permission { options, .. } => options.iter().any(|o| Some(o.option_id.as_str()) == pick && o.kind.starts_with("allow")),
+                    _ => false,
                 };
-                conn.respond(rpc_id, Ok(outcome))?;
+                let no = (!yes).then_some("The owner said no to this. Don't try it another way; carry on without it, and say in your reply what you left undone.");
+                conn.respond(rpc_id, Ok(crate::acp::permission_answer(pick, no)))?;
                 label("Cancelled")
             }
             Pending::Listen { agent_id, files, question, marks } => {
@@ -999,6 +1009,11 @@ impl Hub {
         if self.auto_upgrade_models() {
             self.upgrade_now(project_id);
         }
+        let s = self.project(project_id)?.settings;
+        crate::disconnect::require_on(&s.lead.provider).map_err(|e| anyhow!("The lead can't start: {e}"))?;
+        if let Some(c) = s.owners_checker() {
+            crate::disconnect::require_on(&c.provider).map_err(|e| anyhow!("The final check you picked in ⚙ (Advanced) can't run: {e}"))?;
+        }
         let lead = self.sync_lead(project_id).await?;
         let p = self.project(project_id)?;
         let _ = std::fs::create_dir_all(std::path::Path::new(&p.folder).join(crate::results::OUTPUT_DIR));
@@ -1061,6 +1076,7 @@ impl Hub {
         let mut p = self.project(project_id)?;
         p.settings.run_active = on;
         if on {
+            crate::disconnect::require_on(&p.settings.lead.provider).map_err(|e| anyhow!("The lead can't start: {e}"))?;
             p.settings.run_finished = false;
         }
         self.store().update_project(p.id, &p.name, &p.settings)?;
@@ -1090,6 +1106,10 @@ impl Hub {
         if !p.settings.run_active && !p.settings.run_finished {
             return Ok(());
         }
+        // Saved all the same; Start run says what's wrong.
+        if crate::disconnect::require_on(&p.settings.lead.provider).is_err() {
+            return Ok(());
+        }
         let note = Vault::for_project(&p).write_note(
             "decision",
             "The owner changed the What",
@@ -1115,12 +1135,24 @@ impl Hub {
 
     /// Stop a run: cancels running turns; no more deliveries.
     pub async fn stop_run(&self, project_id: Id) -> Result<()> {
+        self.stop_run_saying(project_id, "Run stopped by you.".into()).await
+    }
+
+    /// A plan waiting for the owner's yes uses this AI.
+    pub(crate) fn plan_uses(&self, project_id: Id, kind: &str) -> bool {
+        let on = |p: &Provider| crate::models::kind_key(p) == Some(kind);
+        self.pending.lock().unwrap().values().any(|(w, m)| {
+            m.project_id == project_id && matches!(w, Pending::Split { parts, check, .. } if parts.iter().map(|x| &x.provider).chain(check.iter().map(|c| &c.provider)).any(on))
+        })
+    }
+
+    pub(crate) async fn stop_run_saying(&self, project_id: Id, why: String) -> Result<()> {
         self.set_run_active(project_id, false)?;
         for a in self.list_agents(project_id)? {
             let _ = self.cancel_turn(a.id).await;
         }
         self.close_listen_cards(project_id);
-        self.board(project_id, "Run stopped by you.");
+        self.board(project_id, why);
         self.clear_scratch(project_id);
         if self.project(project_id)?.settings.clean_on_stop {
             let _ = self.clean_build_files(project_id);
@@ -1259,7 +1291,7 @@ impl Hub {
         o.insert("task".into(), "Final check".into());
         let part = self.parse_parts(&json!({ "parts": [part] }))?.remove(0);
         if crate::models::kind_key(&part.provider).is_none() || s.is_ruled_out(&part.provider) {
-            bail!("{} can't do that. It takes a Claude, Codex or Antigravity model the owner hasn't ruled out", part.model);
+            bail!("{} can't do that. It takes a Claude, Codex, Antigravity or Grok model the owner hasn't ruled out", part.model);
         }
         Ok(part)
     }
@@ -1492,7 +1524,7 @@ impl Hub {
                     bail!("there's no run going to finish");
                 }
                 let Some(ruled_out) = ruled_out(&args)? else {
-                    bail!("not finished: add ruled_out, the AIs the owner told you not to use (claude, codex, antigravity), or [] if they set no limit. The final check keeps to it");
+                    bail!("not finished: add ruled_out, the AIs the owner told you not to use (claude, codex, antigravity, grok), or [] if they set no limit. The final check keeps to it");
                 };
                 // It can add to what's saved; only owner_ai_choices lifts it.
                 let mut all = self.project(me.project_id)?.settings.ruled_out;
@@ -1958,6 +1990,8 @@ mod tests {
     #[test]
     fn providers_from_what_the_lead_writes() {
         assert_eq!(parse_provider("", "gemini-4-neon").unwrap(), Provider::Antigravity);
+        assert_eq!(parse_provider("", "grok-4.7").unwrap(), Provider::Grok);
+        assert_eq!(parse_provider("xAI", "x").unwrap(), Provider::Grok);
         assert_eq!(parse_provider("OpenAI", "x").unwrap(), Provider::Codex);
         assert_eq!(parse_provider("", "opus").unwrap(), Provider::ClaudeCode);
         assert!(parse_provider("", "llama").is_err());

@@ -10,6 +10,7 @@ pub mod acp;
 pub mod bus;
 pub mod connect;
 pub mod connectors;
+pub mod disconnect;
 pub mod ask;
 pub mod hub;
 pub mod keys;

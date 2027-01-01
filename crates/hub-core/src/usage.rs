@@ -14,6 +14,10 @@
 //!     record the ChatGPT plan's 5-hour and weekly limits after every turn.
 //!   - Antigravity: `agy usage --json` (Antigravity 1.5.22 or newer), with
 //!     separate Gemini and Claude/GPT buckets.
+//!   - Grok Build: what its own `/usage` screen shows, the plan's weekly or
+//!     monthly limit. `grok usage --json` tells it in Grok's unified build
+//!     (2.0); the standard one (1.0.122) answers `_x.ai/billing` in its agent
+//!     mode instead. No model turn runs.
 
 use anyhow::Result;
 use chrono::{DateTime, Utc};
@@ -203,17 +207,21 @@ impl Hub {
                 }
             }
         }
-        PLAN_PROVIDERS.into_iter().filter(|p| out.contains(p)).collect()
+        PLAN_PROVIDERS.into_iter().filter(|p| out.contains(p) && !crate::disconnect::is_off(p)).collect()
     }
 }
 
-/// How long Claude and Antigravity readings are reused (each one starts a CLI).
-const PROBE_CACHE: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long Claude, Antigravity and Grok readings are reused (each one starts
+/// a CLI, and Grok's starts a background service with it). A failed one is
+/// tried again after a minute at most.
+fn probe_cache(p: &PlanLimits) -> std::time::Duration {
+    std::time::Duration::from_secs(if p.provider == "grok" && p.as_of.is_some() { 120 } else { 60 })
+}
 static PROBES: Mutex<Vec<(std::time::Instant, PlanLimits)>> = Mutex::new(Vec::new());
 
 /// The plan providers that have limits to show: the official, plan-based
 /// agents. Other ACP agents and OpenAI-compatible endpoints have none.
-pub const PLAN_PROVIDERS: [&str; 3] = ["claudeCode", "codex", "antigravity"];
+pub const PLAN_PROVIDERS: [&str; 4] = ["claudeCode", "codex", "antigravity", "grok"];
 
 /// The plan provider behind an agent, if it runs on a plan.
 pub fn plan_provider(p: &Provider) -> Option<&'static str> {
@@ -221,13 +229,19 @@ pub fn plan_provider(p: &Provider) -> Option<&'static str> {
         Provider::ClaudeCode => Some("claudeCode"),
         Provider::Codex => Some("codex"),
         Provider::Antigravity => Some("antigravity"),
+        Provider::Grok => Some("grok"),
         Provider::CustomAcp { .. } | Provider::OpenAiCompatible { .. } => None,
     }
 }
 
 /// The page where a plan's usage can be checked.
 pub fn usage_page(provider: &str) -> Option<&'static str> {
-    (provider == "claudeCode").then_some("https://claude.ai/settings/usage")
+    match provider {
+        "claudeCode" => Some("https://claude.ai/settings/usage"),
+        // Where Grok Build itself sends people for their usage.
+        "grok" => Some("https://grok.com/?_s=usage"),
+        _ => None,
+    }
 }
 
 /// Drop the cached CLI readings, so the next `plan_limits` reads afresh
@@ -241,16 +255,21 @@ pub fn forget_probes() {
 pub fn installed_plan_providers() -> Vec<&'static str> {
     PLAN_PROVIDERS
         .into_iter()
+        .filter(|p| !crate::disconnect::is_off(p))
         .filter(|p| crate::providers::plan_cli(p).is_some_and(|cmd| crate::providers::find_on_path(cmd).is_some()))
         .collect()
 }
 
-/// A CLI reading, reused for a minute.
+/// A CLI reading, reused for a while (see [`probe_cache`]).
 fn probe(provider: &str, read: fn() -> PlanLimits) -> PlanLimits {
-    if let Some((_, p)) = PROBES.lock().unwrap().iter().find(|(at, p)| p.provider == provider && at.elapsed() < PROBE_CACHE) {
+    if let Some((_, p)) = PROBES.lock().unwrap().iter().find(|(at, p)| p.provider == provider && at.elapsed() < probe_cache(p)) {
         return p.clone();
     }
     let p = read();
+    // Disconnected meanwhile: the number may be another account's next time.
+    if crate::disconnect::is_off(provider) {
+        return p;
+    }
     let mut all = PROBES.lock().unwrap();
     all.retain(|(_, old)| old.provider != provider);
     all.push((std::time::Instant::now(), p.clone()));
@@ -270,11 +289,19 @@ fn unavailable(provider: &str, label: &str, note: &str, url: Option<&str>) -> Pl
 }
 
 /// Run a CLI, feed it `input` lines, and return stdout lines until `done`
-/// says stop or the timeout passes. The child is killed afterwards.
+/// says stop or the timeout passes. The child, and what it started, is
+/// killed afterwards.
 fn run_cli(cmd: &Path, args: &[&str], input: &[String], timeout: std::time::Duration, done: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+    let mut c = crate::sandbox::walled_tool(cmd, args, &std::env::temp_dir());
+    c.env_remove("ANTHROPIC_API_KEY");
+    run_command(c, input, timeout, done)
+}
+
+fn run_command(mut command: std::process::Command, input: &[String], timeout: std::time::Duration, done: impl Fn(&str) -> bool) -> Option<Vec<String>> {
     use std::io::{BufRead, Write};
-    let mut child = crate::sandbox::walled_tool(cmd, args, &std::env::temp_dir())
-        .env_remove("ANTHROPIC_API_KEY")
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -311,6 +338,11 @@ fn run_cli(cmd: &Path, args: &[&str], input: &[String], timeout: std::time::Dura
             }
             Err(_) => break,
         }
+    }
+    #[cfg(unix)]
+    if let Some(group) = i32::try_from(child.id()).ok().filter(|p| *p > 1) {
+        // Not waited for yet, so the number is still this child's.
+        unsafe { libc::killpg(group, libc::SIGKILL) };
     }
     let _ = child.kill();
     let _ = child.wait();
@@ -453,6 +485,88 @@ pub fn agy_signed_in() -> Option<bool> {
     (lower.contains("not logged in") || lower.contains("agy login") || lower.contains("sign in")).then_some(false)
 }
 
+const GROK_LABEL: &str = "Grok Build · Grok plan";
+
+/// Parse `grok usage --json`. Only what Grok itself says is shown: a share
+/// it doesn't know stays unknown.
+pub fn grok_limits_from(stdout: &str) -> Option<PlanLimits> {
+    let v: Value = serde_json::from_str(stdout.trim()).ok()?;
+    let say = |note| Some(unavailable("grok", GROK_LABEL, note, usage_page("grok")));
+    match v.get("status").and_then(Value::as_str)? {
+        "ok" => {}
+        "managedByTeam" => return say("Your team manages this plan's limits, so Grok doesn't show them here."),
+        "apiKey" => return say("Grok Build is signed in with an API key, so there are no plan limits to show."),
+        _ => return say("Grok has no plan limits to show for this sign-in."),
+    }
+    let plan = v.get("plan").and_then(Value::as_str).map(str::to_owned);
+    let Some(used) = v.get("usedPercent").and_then(Value::as_f64) else {
+        let none = say("Grok didn't say how much of your plan is used.")?;
+        return Some(PlanLimits { plan_type: plan, ..none });
+    };
+    let name = match v.get("period").and_then(Value::as_str) {
+        Some("weekly") => "Weekly",
+        Some("monthly") => "Monthly",
+        _ => "Plan",
+    };
+    Some(PlanLimits {
+        provider: "grok".into(),
+        label: GROK_LABEL.into(),
+        windows: vec![LimitWindow { name: name.into(), used_percent: used.clamp(0.0, 100.0), resets_at: iso_secs(v.get("resetsAt")) }],
+        plan_type: plan,
+        as_of: Some(Utc::now()),
+        note: None,
+        check_url: usage_page("grok").map(str::to_owned),
+    })
+}
+
+/// Grok's answer to `_x.ai/billing`, the second request it was sent.
+fn billing_answer(line: &str) -> Option<Value> {
+    serde_json::from_str::<Value>(line).ok().filter(|v| v.get("id") == Some(&Value::from(2)) && v.get("method").is_none())
+}
+
+/// Parse that answer. As above, a share it leaves out stays unknown.
+pub fn grok_billing_from(answer: &Value) -> Option<PlanLimits> {
+    let r = answer.get("result")?;
+    let config = r.get("config").filter(|c| c.is_object())?;
+    let period = config.get("currentPeriod");
+    let kind = period.and_then(|p| p.get("type")).and_then(Value::as_str).unwrap_or_default();
+    grok_limits_from(
+        &serde_json::json!({
+            "status": "ok",
+            "plan": r.get("subscription_tier").and_then(Value::as_str).filter(|t| !t.is_empty()).map(|t| t.replace('_', " ")),
+            "period": if kind.ends_with("WEEKLY") { Some("weekly") } else if kind.ends_with("MONTHLY") { Some("monthly") } else { None },
+            "usedPercent": config.get("creditUsagePercent"),
+            "resetsAt": period.and_then(|p| p.get("end")),
+        })
+        .to_string(),
+    )
+}
+
+/// The last line of one JSON object, printed on a single line or on several.
+/// (Grok's background service may hold the output open after it.)
+fn ends_json(line: &str) -> bool {
+    line.starts_with('}') || line.starts_with('{') && line.trim_end().ends_with('}')
+}
+
+fn grok_limits() -> PlanLimits {
+    if crate::providers::find_on_path("grok").is_none() {
+        return unavailable("grok", GROK_LABEL, "Install Grok Build to see its limits.", None);
+    }
+    let ask = |args: &[&str], input: &[String], done: fn(&str) -> bool| {
+        crate::providers::grok_tool(args).and_then(|c| run_command(c, input, std::time::Duration::from_secs(30), done)).unwrap_or_default()
+    };
+    let limits = grok_limits_from(&ask(&["usage", "--json"], &[], ends_json).join("\n")).or_else(|| {
+        let input = [
+            serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": 1, "clientCapabilities": {} } }).to_string(),
+            serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "_x.ai/billing", "params": {} }).to_string(),
+        ];
+        ask(&["agent", "stdio"], &input, |l| billing_answer(l).is_some()).iter().find_map(|l| billing_answer(l)).and_then(|v| grok_billing_from(&v))
+    });
+    limits.unwrap_or_else(|| {
+        unavailable("grok", GROK_LABEL, "Couldn't read Grok's limits this time. They need Grok Build 1.0.122 or newer and a sign-in.", usage_page("grok"))
+    })
+}
+
 /// Plan limits for the given plan providers (see `PLAN_PROVIDERS`), as far
 /// as each one reports them. Only the tools asked for are started, so nobody
 /// sees cards for AIs they don't have.
@@ -460,6 +574,7 @@ pub fn plan_limits(providers: &[&str]) -> Vec<PlanLimits> {
     let want = |p: &str| providers.contains(&p);
     let claude = want("claudeCode").then(|| std::thread::spawn(|| probe("claudeCode", claude_limits)));
     let agy = want("antigravity").then(|| std::thread::spawn(|| probe("antigravity", agy_limits)));
+    let grok = want("grok").then(|| std::thread::spawn(|| probe("grok", grok_limits)));
     let mut out = vec![];
     if let Some(c) = claude {
         out.push(c.join().unwrap_or_else(|_| unavailable("claudeCode", "Claude Code · Claude plan", "Couldn't read Claude limits.", None)));
@@ -470,6 +585,9 @@ pub fn plan_limits(providers: &[&str]) -> Vec<PlanLimits> {
     if let Some(a) = agy {
         out.push(a.join().unwrap_or_else(|_| unavailable("antigravity", "Antigravity · Google AI plan", "Couldn't read Antigravity limits.", None)));
     }
+    if let Some(g) = grok {
+        out.push(g.join().unwrap_or_else(|_| unavailable("grok", GROK_LABEL, "Couldn't read Grok's limits.", None)));
+    }
     out
 }
 
@@ -479,6 +597,7 @@ fn codex_plan_limits() -> PlanLimits {
         .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".codex")));
     codex_home
         .and_then(|h| codex_limits(&h.join("sessions")))
+        .filter(|p| p.as_of.is_none_or(|t| t.timestamp() > crate::disconnect::codex_since()))
         .unwrap_or(PlanLimits {
             provider: "codex".into(),
             label: "Codex · ChatGPT plan".into(),
@@ -616,6 +735,7 @@ mod tests {
     #[test]
     fn plan_cards_only_for_plan_agents() {
         assert_eq!(plan_provider(&Provider::Codex), Some("codex"));
+        assert_eq!(plan_provider(&Provider::Grok), Some("grok"));
         assert_eq!(plan_provider(&Provider::OpenAiCompatible { base_url: "http://localhost:11434/v1".into(), api_key_env: None }), None);
         assert_eq!(plan_provider(&Provider::CustomAcp { command: "x".into(), args: vec![] }), None);
         assert!(plan_limits(&[]).is_empty(), "no plan agents, no cards, no CLIs started");
@@ -650,6 +770,46 @@ mod tests {
         assert!((l.windows[1].used_percent - 10.0).abs() < 1e-9);
         assert_eq!(l.windows[2].name, "Claude and GPT 5-hour");
         assert!(agy_limits_from(r#"{"status":"ERROR"}"#).is_none());
+    }
+
+    #[test]
+    fn parses_grok_usage() {
+        // As in Grok Build's own guide.
+        let out = json!({ "status": "ok", "plan": "Pro", "period": "weekly", "usedPercent": 42.5, "resetsAt": "2026-12-19T00:00:00Z",
+            "payAsYouGo": { "mode": "disabled" }, "partialFailure": null });
+        let l = grok_limits_from(&out.to_string()).unwrap();
+        assert_eq!(l.windows, [LimitWindow { name: "Weekly".into(), used_percent: 42.5, resets_at: Some(1797638400) }]);
+        assert_eq!((l.plan_type.as_deref(), l.note), (Some("Pro"), None));
+        // What Grok doesn't know is never shown as a number.
+        let l = grok_limits_from(&json!({ "status": "ok", "plan": "Free", "period": null, "usedPercent": null, "resetsAt": null }).to_string()).unwrap();
+        assert!(l.windows.is_empty() && l.note.is_some() && l.check_url.is_some() && l.plan_type.as_deref() == Some("Free"));
+        for status in ["managedByTeam", "apiKey", "modelEndpoint", "selfMetered", "noBillingData"] {
+            let l = grok_limits_from(&json!({ "status": status }).to_string()).unwrap();
+            assert!(l.windows.is_empty() && l.note.is_some(), "{status}");
+        }
+        // Printed on one line, or indented over several.
+        assert!(ends_json(&out.to_string()));
+        assert_eq!(serde_json::to_string_pretty(&out).unwrap().lines().position(ends_json), Some(serde_json::to_string_pretty(&out).unwrap().lines().count() - 1));
+        // The standard build's agent mode says the same in other words.
+        let billing = json!({ "jsonrpc": "2.0", "id": 2, "result": { "subscription_tier": "super_grok", "config": { "creditUsagePercent": 12.5,
+            "currentPeriod": { "type": "USAGE_PERIOD_TYPE_WEEKLY", "start": "2026-12-12T00:00:00.000+00:00", "end": "2026-12-19T00:00:00.000+00:00" } } } });
+        let l = grok_billing_from(&billing_answer(&billing.to_string()).unwrap()).unwrap();
+        assert_eq!(l.windows, [LimitWindow { name: "Weekly".into(), used_percent: 12.5, resets_at: Some(1797638400) }]);
+        assert_eq!(l.plan_type.as_deref(), Some("super grok"));
+        let l = grok_billing_from(&json!({ "id": 2, "result": { "config": {} } })).unwrap();
+        assert!(l.windows.is_empty() && l.note.is_some());
+        assert!(grok_billing_from(&json!({ "id": 2, "error": { "code": -32000, "message": "Authentication required" } })).is_none());
+        assert!(billing_answer(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#).is_none());
+        assert!(grok_limits_from("").is_none() && grok_limits_from("Error: Not signed in.").is_none());
+    }
+
+    /// The real tool with your own sign-in, started as the app does.
+    #[test]
+    #[ignore = "needs Grok Build, signed in"]
+    fn real_grok_tells_its_limits() {
+        let l = grok_limits();
+        println!("windows: {:?}, plan: {:?}, note: {:?}", l.windows, l.plan_type, l.note);
+        assert!(l.as_of.is_some(), "no limits read");
     }
 
     #[test]

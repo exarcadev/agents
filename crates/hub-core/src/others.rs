@@ -1,4 +1,4 @@
-//! Other AIs: the ones the owner adds next to the three signed-in plans, such
+//! Other AIs: the ones the owner adds next to the signed-in plans, such
 //! as a local model on Ollama, a model on OpenRouter, or an open-source agent
 //! that speaks ACP. The lead can give them parts by name. They are read-only
 //! unless a project turns that rule off (see [`Hub::read_only`]).
@@ -20,7 +20,7 @@ pub(crate) const API_KEY: &str = "other_ai_key:";
 
 /// Names that mean one of the plans when the lead says them.
 const TAKEN: &[&str] = &[
-    "claude", "claude code", "anthropic", "opus", "sonnet", "haiku", "fable", "codex", "openai", "chatgpt", "gpt", "antigravity", "agy", "gemini", "google", ADDED,
+    "claude", "claude code", "anthropic", "opus", "sonnet", "haiku", "fable", "codex", "openai", "chatgpt", "gpt", "antigravity", "agy", "gemini", "google", "grok", "grok build", "xai", ADDED,
 ];
 
 /// The provider word the lead uses for any of these.
@@ -54,7 +54,7 @@ pub struct FoundAgent {
 
 /// Agents tested with the app: name, program, the folder in home its own
 /// installer uses, and what makes it talk to other apps.
-const TESTED: &[(&str, &str, &str, &[&str])] = &[("OpenCode", "opencode", ".opencode/bin", &["acp"]), ("Grok Build", "grok", ".grok/bin", &["agent", "stdio"])];
+const TESTED: &[(&str, &str, &str, &[&str])] = &[("OpenCode", "opencode", ".opencode/bin", &["acp"])];
 
 /// Which of those are installed. Only looks for the program's file: nothing
 /// is started, and no settings or sign-ins are read.
@@ -127,7 +127,9 @@ impl Hub {
         if ai.name.is_empty() {
             bail!("give it a name");
         }
-        if TAKEN.contains(&ai.name.to_lowercase().as_str()) {
+        // One added before its name was taken (Grok Build) keeps it.
+        let kept = self.other_ais().iter().any(|o| o.id == ai.id && o.name.eq_ignore_ascii_case(&ai.name));
+        if !kept && TAKEN.contains(&ai.name.to_lowercase().as_str()) {
             bail!("\"{}\" is taken; pick another name", ai.name);
         }
         if self.other_ais().iter().any(|o| o.id != ai.id && o.name.eq_ignore_ascii_case(&ai.name)) {
@@ -150,7 +152,7 @@ impl Hub {
                     bail!("give the command that starts it");
                 }
             }
-            _ => bail!("Claude Code, Codex and Antigravity are already connected"),
+            _ => bail!("Claude Code, Codex, Antigravity and Grok Build have their own Connect button"),
         }
         Ok(ai)
     }
@@ -264,12 +266,12 @@ impl Hub {
         let (p, m) = (provider.trim(), model.trim());
         let list = self.other_ais();
         let by = |f: &dyn Fn(&OtherAi) -> bool| list.iter().find(|o| f(o)).cloned();
-        if let Some(o) = by(&|o| o.name.eq_ignore_ascii_case(p)) {
-            return Some(o);
-        }
-        // Naming one of the plans means the plan, even if a model shares a name.
+        // Naming one of the plans means the plan, even if one added earlier shares its name.
         if p.to_lowercase() != ADDED && TAKEN.contains(&p.to_lowercase().as_str()) {
             return None;
+        }
+        if let Some(o) = by(&|o| o.name.eq_ignore_ascii_case(p)) {
+            return Some(o);
         }
         by(&|o| o.name.eq_ignore_ascii_case(m)).or_else(|| by(&|o| !o.model.is_empty() && o.model.eq_ignore_ascii_case(m)))
     }

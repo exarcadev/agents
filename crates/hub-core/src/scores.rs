@@ -12,7 +12,7 @@
 //!   a company reports about its own model are marked self-reported.
 //!
 //! Only models the owner can use are listed: the ones the signed-in agent
-//! CLIs (Claude Code, Codex, Antigravity) offer, as read by `models.rs`.
+//! CLIs (Claude Code, Codex, Antigravity, Grok Build) offer, as read by `models.rs`.
 
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
@@ -106,7 +106,7 @@ pub struct ScoresStatus {
 
 // ------------------------------------------------------------ model names
 
-const VENDOR_WORDS: [&str; 8] = ["claude", "gpt", "chatgpt", "gemini", "openai", "anthropic", "google", "models"];
+const VENDOR_WORDS: [&str; 10] = ["claude", "gpt", "chatgpt", "gemini", "openai", "anthropic", "google", "models", "xai", "spacexsi"];
 
 /// A key that matches the same model across sources: "Claude Opus 5.5",
 /// "claude-opus-5-5", "anthropic_claude-opus-5-5" and "Opus 5.5 (Max)" all
@@ -169,7 +169,7 @@ pub struct Usable {
 pub fn usable_models(cat: &Catalog) -> BTreeMap<String, Usable> {
     let mut out: BTreeMap<String, Usable> = BTreeMap::new();
     // The agents' own CLIs first, so their names are the ones shown.
-    let rank = |k: &str| ["claudeCode", "codex", "antigravity"].iter().position(|x| *x == k).unwrap_or(9);
+    let rank = |k: &str| ["claudeCode", "codex", "antigravity", "grok"].iter().position(|x| *x == k).unwrap_or(9);
     let mut kinds: Vec<(&String, &Vec<crate::models::ModelChoice>)> = cat.iter().collect();
     kinds.sort_by_key(|(k, _)| (rank(k), k.to_string()));
     for (kind, list) in kinds {
@@ -177,6 +177,7 @@ pub fn usable_models(cat: &Catalog) -> BTreeMap<String, Usable> {
             "claudeCode" => "Claude Code",
             "codex" => "Codex",
             "antigravity" => "Antigravity",
+            "grok" => "Grok Build",
             other => other,
         };
         for m in list {
@@ -198,6 +199,8 @@ fn vendor_of(model: &str) -> &'static [&'static str] {
         &["openai.com", "chatgpt.com"]
     } else if ["gemini", "gemma", "neon", "titanium", "hydrogen", "helium", "carbon", "argon"].iter().any(|w| m.contains(w)) {
         &["google", "deepmind", "blog.google"]
+    } else if m.contains("grok") {
+        &["x.ai", "grok.com", "spacexsi.com"]
     } else {
         &[]
     }

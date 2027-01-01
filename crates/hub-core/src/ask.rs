@@ -1,5 +1,5 @@
 //! One-off questions to a model in a short, read-only session of its official
-//! agent (Claude Code, Codex, Antigravity): the report and listening use it.
+//! agent (Claude Code, Codex, Antigravity, Grok Build): the report and listening use it.
 //! It draws on your plan like any other agent.
 
 use anyhow::{anyhow, Result};
@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-use crate::acp::{AcpConnection, AcpEvent};
+use crate::acp::{permission_answer, AcpConnection, AcpEvent};
 use crate::model::{ModelPick, Provider};
 use crate::providers;
 
@@ -19,21 +19,18 @@ pub const ASK_TIMEOUT: Duration = Duration::from_secs(300);
 /// the whole turn, and with it the answer.)
 pub fn pick_permission(params: &Value, cwd: &str, sandboxed: bool) -> Value {
     let read = params.get("toolCall").is_some_and(|t| crate::safety::is_safe(t, cwd, &[], sandboxed));
-    if read { choose(params, &["allow_once", "allow_always"]) } else { refuse(params) }
+    if read { choose(params, &["allow_once", "allow_always"], None) } else { refuse(params) }
 }
 
 fn refuse(params: &Value) -> Value {
-    choose(params, &["reject_once", "reject_always"])
+    choose(params, &["reject_once", "reject_always"], Some("Refused: you can't do that here. Don't try it another way; answer from what you have."))
 }
 
 /// The first option of one of these kinds, or "cancelled" when there's none.
-fn choose(params: &Value, kinds: &[&str]) -> Value {
+fn choose(params: &Value, kinds: &[&str], no: Option<&str>) -> Value {
     let options = params.get("options").and_then(Value::as_array).cloned().unwrap_or_default();
     let choice = kinds.iter().find_map(|k| options.iter().find(|o| o.get("kind").and_then(Value::as_str) == Some(k)).and_then(|o| o.get("optionId").cloned()));
-    match choice {
-        Some(id) => json!({ "outcome": { "outcome": "selected", "optionId": id } }),
-        None => json!({ "outcome": { "outcome": "cancelled" } }),
-    }
+    permission_answer(choice.as_ref().and_then(Value::as_str), no)
 }
 
 /// Ask a model one question in a short read-only session and return its reply.
@@ -77,6 +74,7 @@ fn other_ais_data(provider: &Provider, home: &str) -> Vec<String> {
         Provider::ClaudeCode => &[".claude", ".claude.json", "Library/Application Support/Claude"],
         Provider::Codex => &[".codex", "Library/Application Support/Codex", "Library/Application Support/com.openai.codex"],
         Provider::Antigravity => &[".gemini", "Library/Application Support/Antigravity"],
+        Provider::Grok => &[".grok"],
         _ => &[],
     };
     [
@@ -88,6 +86,7 @@ fn other_ais_data(provider: &Provider, home: &str) -> Vec<String> {
         "Library/Application Support/com.openai.codex",
         ".gemini",
         "Library/Application Support/Antigravity",
+        ".grok",
     ]
     .iter()
     .filter(|d| !own.contains(d))
@@ -96,8 +95,9 @@ fn other_ais_data(provider: &Provider, home: &str) -> Vec<String> {
 }
 
 async fn ask_within(seat: &ModelPick, cwd: &str, prompt: &str, blocks: Vec<Value>, limit: Duration, talk: bool) -> Result<String> {
+    crate::disconnect::require_on(&seat.provider)?;
     let mut spec = providers::launch_spec(&seat.provider)
-        .ok_or_else(|| anyhow!("this needs Claude Code, Codex or Antigravity"))?;
+        .ok_or_else(|| anyhow!("this needs Claude Code, Codex, Antigravity or Grok Build"))?;
     // These only read: wall them into the project folder too.
     let sandboxed = crate::sandbox::available();
     let added = seat.provider.is_added();
@@ -115,9 +115,11 @@ async fn ask_within(seat: &ModelPick, cwd: &str, prompt: &str, blocks: Vec<Value
     };
     if added && cfg!(target_os = "macos") {
         let access = crate::sandbox::Access::for_agent(&seat.provider, true);
-        spec = crate::sandbox::wrap_for(&spec, cwd, &crate::protect::Guard::default(), &crate::sandbox::program_dirs(&seat.provider), &[], &access);
+        spec = crate::sandbox::wrap_for(&spec, cwd, &crate::protect::Guard::default(), &crate::sandbox::program_dirs(&seat.provider), &[], &access)?;
     } else if sandboxed {
-        spec = crate::sandbox::wrap(&spec, cwd, &guard, &[]);
+        spec = crate::sandbox::wrap_for(&spec, cwd, &guard, &[], &[], &crate::sandbox::Access::for_agent(&seat.provider, false))?;
+    } else {
+        spec = crate::sandbox::unwalled(spec, &seat.provider)?;
     }
     if talk && seat.provider == Provider::Codex {
         // After the wall's own settings, which let it work without asking.
@@ -125,6 +127,7 @@ async fn ask_within(seat: &ModelPick, cwd: &str, prompt: &str, blocks: Vec<Value
     }
     // If the download fails, the start below says what's wrong.
     let _ = crate::connect::connector_ready(&seat.provider).await;
+    crate::disconnect::require_on(&seat.provider)?;
     let (tx, mut rx) = mpsc::unbounded_channel();
     let conn = AcpConnection::spawn(&spec, cwd, tx).map_err(|e| anyhow!(providers::plain_error(&seat.provider, &format!("{e:#}"))))?;
     if must_wall && !crate::sandbox::confirm_walled(conn.pid).await {
@@ -184,14 +187,24 @@ async fn ask_within(seat: &ModelPick, cwd: &str, prompt: &str, blocks: Vec<Value
         let (session, info) = conn.new_session_with(cwd, &[], extra).await?;
         let notes = conn.apply_model_and_effort(&session, &info, Some(&seat.model), seat.effort.as_deref()).await;
         // A mistyped model name must not pass as working on the default one.
-        if let Some(n) = notes.first().filter(|_| added) {
-            return Err(anyhow!("{}", n.replace("; using the default", "")));
+        // In Ask Help, no effort means that the owner picked the model.
+        let picked = talk && seat.effort.is_none();
+        let wrong = notes.iter().find(|n| added || (picked && (n.starts_with("Model ") || n.starts_with("Could not set model"))));
+        // An older Claude by its full id would run as the newest of its family.
+        if picked && seat.provider == Provider::ClaudeCode && !info.to_string().contains(&format!("\"{}\"", seat.model)) && providers::other_version(&seat.model) {
+            return Err(anyhow!("Model {} isn't offered. Pick one from the list", seat.model));
+        }
+        if let Some(n) = wrong {
+            return Err(anyhow!("{}", n.replace("; using the default", "").replace(", using the agent's default", "")));
         }
         let mut content = vec![json!({ "type": "text", "text": prompt })];
         content.extend(blocks);
         conn.request("session/prompt", json!({ "sessionId": session, "prompt": content })).await
     };
-    let outcome = tokio::time::timeout(limit, run).await;
+    let outcome = tokio::select! {
+        r = tokio::time::timeout(limit, run) => r,
+        e = crate::disconnect::until_off(&seat.provider) => Ok(Err(e)),
+    };
     conn.kill().await;
     let text = collector.await.unwrap_or_else(|_| Ok(String::new()))?;
     match outcome {

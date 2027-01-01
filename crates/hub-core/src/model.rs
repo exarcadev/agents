@@ -286,9 +286,9 @@ impl ProjectSettings {
         self.final_checker.as_ref().filter(|c| !self.is_ruled_out(&c.provider))
     }
 
-    /// The lead's choice for it, unless you ruled its AI out since.
+    /// The lead's choice for it, unless you ruled out or disconnected its AI since.
     pub fn lead_checker(&self) -> Option<&ModelPick> {
-        self.planned_checker.as_ref().filter(|c| !self.is_ruled_out(&c.provider))
+        self.planned_checker.as_ref().filter(|c| !self.is_ruled_out(&c.provider) && crate::disconnect::require_on(&c.provider).is_ok())
     }
 
     pub fn is_ruled_out(&self, p: &Provider) -> bool {
@@ -334,6 +334,8 @@ pub enum Provider {
     Codex,
     /// Google Antigravity CLI, run natively as `agy acp`.
     Antigravity,
+    /// Grok Build, SpaceXSI's own agent, run natively as `grok agent stdio`.
+    Grok,
     /// Any other agent that speaks ACP, e.g. an open-source agent.
     CustomAcp {
         command: String,
@@ -352,7 +354,7 @@ pub enum Provider {
 }
 
 impl Provider {
-    /// An AI the owner added, rather than one of the three signed-in plans.
+    /// An AI the owner added, rather than one of the signed-in plans.
     pub fn is_added(&self) -> bool {
         matches!(self, Provider::CustomAcp { .. } | Provider::OpenAiCompatible { .. })
     }

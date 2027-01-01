@@ -1,5 +1,5 @@
 //! "Connect your AIs": sets up one of the official tools (Claude Code, Codex,
-//! Antigravity) from a single button, for people who never open Terminal.
+//! Antigravity, Grok Build) from a single button, for people who never open Terminal.
 //!
 //! Each step is the company's own: its install script, then its own sign-in,
 //! which opens the browser. The app never sees a password. Claude Code and
@@ -39,6 +39,7 @@ pub(crate) const INSTALL_TIME: Duration = Duration::from_secs(30 * 60);
 /// For a connector an agent or a model list is waiting for.
 const FETCH_TIME: Duration = Duration::from_secs(5 * 60);
 const SIGN_IN_TIME: Duration = Duration::from_secs(15 * 60);
+const SIGN_OUT_TIME: Duration = Duration::from_secs(60);
 const MAX_SCRIPT: usize = 4 << 20;
 
 /// Where the app keeps its own Node.js; set once at start.
@@ -91,7 +92,7 @@ fn major(version: &str) -> Option<u32> {
 
 /// Whether the connector for `kind` has a Node.js it can run on.
 pub(crate) async fn node_ready(kind: &str) -> bool {
-    if kind == "antigravity" {
+    if matches!(kind, "antigravity" | "grok") {
         return true;
     }
     if find_on_path("npx").is_none() {
@@ -144,6 +145,7 @@ struct Tool {
     script: String,
     shell: &'static str,
     login: &'static [&'static str],
+    logout: &'static [&'static str],
 }
 
 fn tool(kind: &str) -> Option<Tool> {
@@ -151,9 +153,11 @@ fn tool(kind: &str) -> Option<Tool> {
         "claudeCode" => ("claudeCode", "Claude Code", "https://claude.ai/install.sh", "bash", &["auth", "login"]),
         "codex" => ("codex", "Codex", "https://chatgpt.com/codex/install.sh", "sh", &["login"]),
         "antigravity" => ("antigravity", "Antigravity", "https://antigravity.google/cli/install.sh", "bash", &["login"]),
+        "grok" => ("grok", "Grok Build", "https://x.ai/cli/install.sh", "bash", &["login"]),
         _ => return None,
     };
-    Some(Tool { kind, name, cli: providers::plan_cli(kind)?, script: script.into(), shell, login })
+    let logout: &'static [&'static str] = if kind == "claudeCode" { &["auth", "logout"] } else { &["logout"] };
+    Some(Tool { kind, name, cli: providers::plan_cli(kind)?, script: script.into(), shell, login, logout })
 }
 
 /// The same steps as a Terminal command, for when the button doesn't work.
@@ -169,6 +173,25 @@ pub fn terminal_command(kind: &str, action: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// Sign the company's tool out, for everything on this computer that uses it.
+pub(crate) async fn sign_out(kind: &str) -> Result<()> {
+    sign_out_tool(&tool(kind).ok_or_else(|| anyhow!("unknown AI"))?).await
+}
+
+async fn sign_out_tool(t: &Tool) -> Result<()> {
+    let Some(cli) = find_on_path(t.cli) else { return Ok(()) };
+    let mut c = Command::new(cli);
+    c.args(t.logout);
+    let ended = run(c, Some(vec![]), SIGN_OUT_TIME).await;
+    // What it says afterwards counts: signing out twice is an error for some.
+    match providers::signed_in(t.kind).await {
+        Some(false) => Ok(()),
+        Some(true) => Err(ended.err().unwrap_or_else(|| anyhow!("it still says it's signed in"))),
+        None => ended,
+    }
+    .with_context(|| format!("{} is disconnected from this app, but signing out didn't work", t.name))
 }
 
 /// Stops a program and everything it started when dropped, so Cancel leaves
@@ -190,7 +213,7 @@ impl Drop for Group {
 async fn run(mut cmd: Command, input: Option<Vec<u8>>, limit: Duration) -> Result<()> {
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     // Sign in with the plan, never with a paid key that happens to be set.
-    cmd.env_remove("ANTHROPIC_API_KEY").env_remove("OPENAI_API_KEY");
+    cmd.env_remove("ANTHROPIC_API_KEY").env_remove("OPENAI_API_KEY").env_remove("XAI_API_KEY");
     #[cfg(unix)]
     cmd.process_group(0);
     let mut child = cmd.spawn()?;
@@ -280,13 +303,14 @@ impl Connect {
     }
 
     /// Set `kind` up, from whatever is still missing. Returns at once;
-    /// [`Connect::status`] tells how it goes.
-    pub fn start(self: &Arc<Self>, kind: &str) -> Result<()> {
-        self.start_tool(tool(kind).ok_or_else(|| anyhow!("unknown AI"))?);
+    /// [`Connect::status`] tells how it goes. `signed_out`: the app signed it out
+    /// before, so it's signed in again unless it says it already is.
+    pub fn start(self: &Arc<Self>, kind: &str, signed_out: bool) -> Result<()> {
+        self.start_tool(tool(kind).ok_or_else(|| anyhow!("unknown AI"))?, signed_out);
         Ok(())
     }
 
-    fn start_tool(self: &Arc<Self>, t: Tool) {
+    fn start_tool(self: &Arc<Self>, t: Tool, signed_out: bool) {
         let mut jobs = self.jobs.lock().unwrap();
         if jobs.get(t.kind).is_some_and(|j| j.progress.lock().unwrap().running) {
             return;
@@ -296,7 +320,7 @@ impl Connect {
         let kind = t.kind;
         let mine = progress.clone();
         let task = tokio::spawn(async move {
-            let result = me.set_up(&t, |s| mine.lock().unwrap().stage = s).await;
+            let result = me.set_up(&t, signed_out, |s| mine.lock().unwrap().stage = s).await;
             let mut p = mine.lock().unwrap();
             p.running = false;
             match result {
@@ -313,7 +337,7 @@ impl Connect {
         }
     }
 
-    async fn set_up(&self, t: &Tool, stage: impl Fn(Stage)) -> Result<()> {
+    async fn set_up(&self, t: &Tool, signed_out: bool, stage: impl Fn(Stage)) -> Result<()> {
         let new = find_on_path(t.cli).is_none();
         if new {
             self.install(t).await.with_context(|| format!("{} couldn't be installed", t.name))?;
@@ -329,7 +353,7 @@ impl Connect {
         // A tool that was already here and can't tell is taken as signed in,
         // as everywhere else: never sign someone in over what they have.
         let signed_in = providers::signed_in(t.kind).await;
-        if signed_in == Some(false) || (new && signed_in.is_none()) {
+        if signed_in == Some(false) || ((new || signed_out) && signed_in.is_none()) {
             stage(Stage::SignIn);
             let cli = find_on_path(t.cli).ok_or_else(|| anyhow!("{} went missing", t.name))?;
             let mut c = Command::new(cli);
@@ -497,6 +521,7 @@ pub(crate) fn provider(kind: &str) -> Option<Provider> {
         "claudeCode" => Some(Provider::ClaudeCode),
         "codex" => Some(Provider::Codex),
         "antigravity" => Some(Provider::Antigravity),
+        "grok" => Some(Provider::Grok),
         _ => None,
     }
 }
@@ -534,7 +559,7 @@ mod tests {
     fn made_up(cli: &'static str, script: String, login: &'static [&'static str]) -> Tool {
         // Not one of the real kinds, so no connector is fetched and nobody's
         // sign-in is looked at.
-        Tool { kind: cli, name: "Test AI", cli, script, shell: "bash", login }
+        Tool { kind: cli, name: "Test AI", cli, script, shell: "bash", login, logout: &["logout"] }
     }
 
     #[test]
@@ -556,16 +581,22 @@ mod tests {
         std::env::set_var("PATH", format!("{}:{}", std::env::var("PATH").unwrap(), bin.display()));
         let script = format!("#!/bin/bash\nprintf '#!/bin/sh\\necho \"$1\" > {0}/did\\n' > {0}/connect-test-ai\nchmod +x {0}/connect-test-ai\n", bin.display());
         let c = Connect::new(&dir("node")).unwrap();
-        c.start_tool(made_up("connect-test-ai", serve(script.into_bytes()).await, &["login"]));
+        c.start_tool(made_up("connect-test-ai", serve(script.into_bytes()).await, &["login"]), false);
         let p = finished(&c, "connect-test-ai").await;
         assert_eq!((p.stage, p.error), (Stage::Done, None));
         assert_eq!(std::fs::read_to_string(bin.join("did")).unwrap(), "login\n");
+        let t = made_up("connect-test-ai", String::new(), &["login"]);
+        sign_out_tool(&t).await.unwrap();
+        assert_eq!(std::fs::read_to_string(bin.join("did")).unwrap(), "logout\n");
+        std::fs::write(bin.join("connect-test-ai"), "#!/bin/sh\necho 'no network'\nexit 1\n").unwrap();
+        let e = format!("{:#}", sign_out_tool(&t).await.unwrap_err());
+        assert!(e.contains("signing out didn't work") && e.contains("no network"), "{e}");
     }
 
     #[tokio::test]
     async fn a_web_page_is_not_run_as_an_installer() {
         let c = Connect::new(&dir("node")).unwrap();
-        c.start_tool(made_up("connect-test-none", serve(b"<html>Sign in to the Wi-Fi</html>".to_vec()).await, &["login"]));
+        c.start_tool(made_up("connect-test-none", serve(b"<html>Sign in to the Wi-Fi</html>".to_vec()).await, &["login"]), false);
         let p = finished(&c, "connect-test-none").await;
         assert!(p.error.unwrap().contains("Check your internet connection"));
     }
@@ -575,7 +606,7 @@ mod tests {
         let d = dir("cancel");
         let script = format!("#!/bin/bash\n(sleep 2; touch {0}/late) &\ntouch {0}/started\nwait\n", d.display());
         let c = Connect::new(&dir("node")).unwrap();
-        c.start_tool(made_up("connect-test-slow", serve(script.into_bytes()).await, &["login"]));
+        c.start_tool(made_up("connect-test-slow", serve(script.into_bytes()).await, &["login"]), false);
         for _ in 0..100 {
             if d.join("started").exists() {
                 break;

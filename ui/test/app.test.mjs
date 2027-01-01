@@ -37,7 +37,7 @@ const card = (agentId, category, text) => ({
 before(async () => {
   dom = new JSDOM('<!doctype html><div id="root"></div>', { url: "http://localhost/", pretendToBeVisual: true });
   const w = dom.window;
-  for (const k of ["window", "document", "localStorage", "HTMLElement", "HTMLTextAreaElement", "Element", "Node", "Event", "KeyboardEvent", "MouseEvent"]) globalThis[k] = k === "window" ? w : w[k];
+  for (const k of ["window", "document", "localStorage", "HTMLElement", "HTMLTextAreaElement", "Element", "Node", "Event", "KeyboardEvent", "MouseEvent", "MutationObserver"]) globalThis[k] = k === "window" ? w : w[k];
   Object.defineProperty(globalThis, "navigator", { value: w.navigator, configurable: true });
   globalThis.ResizeObserver = w.ResizeObserver = class {
     observe() {}
@@ -117,6 +117,7 @@ const open = async () => {
   await settle();
 };
 const $ = (s) => document.querySelector(s);
+const limits = (provider, label, windows, more = {}) => ({ provider, label, windows, planType: null, asOf: null, note: null, checkUrl: null, ...more });
 const button = (text, within = document) => [...within.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
 const click = async (el) => {
   assert.ok(el, "nothing to click");
@@ -578,15 +579,16 @@ test("a lead that stopped with an error offers another lead and the fixes", asyn
   assert.ok($(".modal.trouble"));
 });
 
-test("Ask Help answers, and a question no AI could answer comes back", async () => {
+test("Ask Help answers, and a question the AI couldn't answer comes back", async () => {
   let works = false;
-  answers.help_ask = () => (works ? { text: "Press Sign in.", by: "Codex", failed: [] } : { text: null, by: null, failed: ["Codex: timed out"] });
+  answers.help_ask = () => (works ? { text: "Press Sign in.", by: "Codex", failed: null } : { text: null, by: "Codex", failed: "timed out" });
   await open();
-  await emit("show-trouble");
+  await click(button("Ask Help"));
+  assert.equal(document.activeElement, $(".help-box textarea"));
   assert.ok(document.querySelectorAll(".trouble details").length > 4);
   await type($(".help-box textarea"), "Why?");
   await click(button("Ask"));
-  assert.match($(".help-failed").textContent, /Codex: timed out/);
+  assert.match($(".help-failed").textContent, /Codex couldn't answer.*timed out/);
   assert.equal($(".help-box textarea").value, "Why?");
   works = true;
   await click(button("Ask"));
@@ -595,6 +597,97 @@ test("Ask Help answers, and a question no AI could answer comes back", async () 
   await click(button("Done"));
   await emit("show-trouble");
   assert.match($(".help-log").textContent, /Why\?.*Help · Codex.*Press Sign in\./);
+});
+
+test("Disconnect asks first, names the run it stops, and signs out only when ticked", async () => {
+  const codex = { kind: "codex", label: "Codex", installed: true, signedIn: true, missing: null, disconnected: false };
+  answers.detect_providers = [...answers.detect_providers, codex];
+  answers.runs_on_ai = ["Garden site"];
+  answers.disconnect_ai = null;
+  await open();
+  await click($('[aria-label^="Codex is ready"]'));
+  await click($('.connect-ais [aria-label="Disconnect ChatGPT"]'));
+  await settle();
+  assert.match($(".modal.confirm").textContent, /stops the run in Garden site/);
+  // Esc closes the question only.
+  await press(document.body, "Escape");
+  assert.ok(!$(".modal.confirm") && $(".connect-ais"));
+  assert.equal(sent("disconnect_ai").length, 0);
+
+  await click($('.connect-ais [aria-label="Disconnect ChatGPT"]'));
+  await settle();
+  answers.detect_providers = [answers.detect_providers[0], { ...codex, signedIn: null, disconnected: true }];
+  await click(button("Disconnect", $(".modal.confirm")));
+  await settle();
+  assert.deepEqual(sent("disconnect_ai")[0][1], { kind: "codex", signOut: false });
+  assert.ok(!$(".modal.confirm"));
+  assert.ok($('.connect-ais [aria-label="Connect ChatGPT"]'));
+  assert.match($(".connect-ais").textContent, /You disconnected it/);
+
+  // Signing out didn't work: you're told, and it stays disconnected.
+  await click($('.connect-ais [aria-label="Disconnect Claude"]'));
+  await settle();
+  await click($(".modal.confirm input"));
+  answers.disconnect_ai = () => Promise.reject("Claude Code is disconnected from this app, but signing out didn't work");
+  await click(button("Disconnect", $(".modal.confirm")));
+  await settle();
+  assert.equal(sent("disconnect_ai")[1][1].signOut, true);
+  assert.match($(".modal.confirm .error").textContent, /signing out didn't work/);
+});
+
+test("Ask Help goes only to the AI you picked", async () => {
+  const plan = (kind, label, signedIn = true) => ({ kind, label, installed: true, signedIn, missing: null });
+  answers.detect_providers = [plan("claudeCode", "Claude Code"), plan("codex", "Codex"), plan("grok", "Grok Build", false)];
+  answers.help_ask = { text: null, by: "Codex", failed: "timed out" };
+  await open();
+  await click(button("Ask Help"));
+  const pick = () => $(".help-ai > select");
+  // Only the ones that can answer; the first until you pick.
+  assert.deepEqual([...pick().options].map((o) => o.textContent), ["Claude Code", "Codex"]);
+  assert.equal(pick().value, "claudeCode");
+  await React.act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(pick()), "value").set.call(pick(), "codex");
+    pick().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await type($(".help-box textarea"), "Why?");
+  await click(button("Ask"));
+  assert.deepEqual(sent("help_ask").map(([, a]) => [a.ai, a.model]), [["codex", null]]);
+  // A model picked for it is kept for it, and goes along.
+  const model = () => $("[aria-label='Model that answers']");
+  assert.equal(model().options[0].textContent, "Automatic");
+  const id = model().options[1].value;
+  await React.act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(model()), "value").set.call(model(), id);
+    model().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await click(button("Ask"));
+  assert.equal(sent("help_ask").at(-1)[1].model, id);
+  assert.deepEqual(JSON.parse(localStorage.getItem("helpModels")), { codex: id });
+  await click(button("Done"));
+  // Yours is signed out now: you pick again, nothing else answers for it.
+  answers.detect_providers = [plan("claudeCode", "Claude Code"), plan("codex", "Codex", false)];
+  await click($("[aria-label='Check again']"));
+  await settle();
+  await click(button("Ask Help"));
+  assert.equal(pick().value, "");
+  assert.ok(button("Ask").disabled);
+});
+
+test("the AI you asked first stays yours when it can't answer", async () => {
+  const plan = (kind, label, signedIn = true) => ({ kind, label, installed: true, signedIn, missing: null });
+  answers.detect_providers = [plan("claudeCode", "Claude Code"), plan("codex", "Codex")];
+  await open();
+  await click(button("Ask Help"));
+  await type($(".help-box textarea"), "Why?");
+  // You never picked; it was the first. It turns out to be signed out.
+  answers.help_ask = { text: null, by: "Claude Code", failed: "It's signed out. Look under Connections." };
+  answers.detect_providers = [plan("claudeCode", "Claude Code", false), plan("codex", "Codex")];
+  await click(button("Ask"));
+  await settle();
+  assert.match($(".help-failed").textContent, /Claude Code couldn't answer/);
+  assert.equal($(".help-ai > select").value, "");
+  assert.ok(button("Ask").disabled);
+  assert.equal(sent("help_ask").length, 1);
 });
 
 test("a newer connector is offered, and an update that fails says so", async () => {
@@ -860,4 +953,19 @@ test("⌘+, ⌘− and ⌘0 zoom the page, and it stays that way", async () => {
   assert.equal(zoom(), "0.8");
   await emit("zoom", 0);
   assert.equal(zoom(), "1");
+});
+
+test("Grok has its own plan card, with a link when it gives no number", async () => {
+  answers.plan_limits = [
+    limits("codex", "Codex · ChatGPT plan", [{ name: "Weekly", usedPercent: 10, resetsAt: null }]),
+    limits("grok", "Grok Build · Grok plan", [], { note: "Grok didn't say how much of your plan is used.", checkUrl: "https://grok.com/?_s=usage" }),
+  ];
+  await open();
+  await click($(".usage-pill"));
+  await click($('[aria-label="Next plan"]'));
+  const card = $(".plan-slot:not([inert])");
+  assert.match(card.textContent, /Grok Build.*didn't say/);
+  assert.equal(card.querySelector('[role="meter"]'), null, "no number, no bar");
+  await click(button("Check plan usage ↗", card));
+  assert.deepEqual(calls.at(-1), ["open_usage_page", { provider: "grok" }]);
 });
